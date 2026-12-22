@@ -7,24 +7,26 @@ import {
   signOut,
   User as FirebaseUser
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { firebaseConfig, isFirebaseConfigured } from '../config/firebaseConfig';
 
 // Initialize Firebase App with the provisioned Google Cloud/Firebase config
 let app: any = null;
 let authInstance: any = null;
 
 try {
-  const existingApps = getApps();
-  const validApp = existingApps.find(a => a.options && a.options.apiKey && !a.options.apiKey.includes(':'));
-  if (validApp) {
-    app = validApp;
-  } else if (existingApps.length === 0) {
-    app = initializeApp(firebaseConfig);
-  } else {
-    // If an existing app was created without an API key, initialize a dedicated app for auth
-    app = initializeApp(firebaseConfig, 'pocketpilot-google-auth');
+  if (isFirebaseConfigured) {
+    const existingApps = getApps();
+    const validApp = existingApps.find(a => a.options && a.options.apiKey && !a.options.apiKey.includes(':'));
+    if (validApp) {
+      app = validApp;
+    } else if (existingApps.length === 0) {
+      app = initializeApp(firebaseConfig);
+    } else {
+      // If an existing app was created without an API key, initialize a dedicated app for auth
+      app = initializeApp(firebaseConfig, 'pocketpilot-google-auth');
+    }
+    authInstance = getAuth(app);
   }
-  authInstance = getAuth(app);
 } catch (initErr) {
   console.warn('[GOOGLE AUTH INIT NOTICE]:', initErr);
 }

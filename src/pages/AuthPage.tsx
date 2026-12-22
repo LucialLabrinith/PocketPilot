@@ -5,7 +5,7 @@ import { Language } from '../i18n/translations';
 import { DevOtpBanner } from '../components/DevOtpBanner';
 import { api } from '../services/api';
 import { googleSignIn as firebaseGoogleSignIn, setCachedAccessToken } from '../services/googleAuth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { firebaseConfig } from '../config/firebaseConfig';
 import {
   ShieldCheck,
   Mail,

@@ -247,7 +247,9 @@ export interface DatabaseState {
   sync_audit_logs: SyncAuditLogRecord[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+const BUNDLED_DB_FILE = path.resolve(process.cwd(), 'data', 'pocketpilot.db.json');
+const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'pocketpilot-data') : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'pocketpilot.db.json');
 
 export const DEFAULT_SYSTEM_CATEGORIES: CategoryRecord[] = [
@@ -283,10 +285,13 @@ class DatabaseStore {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
       }
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
+      const sourceFile = fs.existsSync(DB_FILE)
+        ? DB_FILE
+        : (IS_VERCEL && fs.existsSync(BUNDLED_DB_FILE) ? BUNDLED_DB_FILE : null);
+      if (sourceFile) {
+        const raw = fs.readFileSync(sourceFile, 'utf-8');
         const parsed = JSON.parse(raw);
-        return {
+        const loaded: DatabaseState = {
           users: parsed.users || [],
           otp_verifications: parsed.otp_verifications || [],
           sessions: parsed.sessions || [],
@@ -302,6 +307,10 @@ class DatabaseStore {
           linked_providers: parsed.linked_providers || [],
           sync_audit_logs: parsed.sync_audit_logs || [],
         };
+        if (IS_VERCEL && sourceFile === BUNDLED_DB_FILE) {
+          this.persist(loaded);
+        }
+        return loaded;
       }
     } catch (err) {
       console.error('Failed reading database file, starting fresh', err);

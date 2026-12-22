@@ -75,15 +75,20 @@ function authenticate(req: Request, res: Response, next: NextFunction) {
 }
 
 function loadFirebaseAppletConfig(): { apiKey?: string; projectId?: string; oAuthClientId?: string } {
+  let fileCfg: { apiKey?: string; projectId?: string; oAuthClientId?: string } = {};
   try {
     const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
     if (fs.existsSync(cfgPath)) {
-      return JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+      fileCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
     }
   } catch (err) {
     console.warn('[AUTH] Unable to read firebase-applet-config.json:', err);
   }
-  return {};
+  return {
+    apiKey: fileCfg.apiKey || process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || undefined,
+    projectId: fileCfg.projectId || process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || undefined,
+    oAuthClientId: fileCfg.oAuthClientId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || undefined,
+  };
 }
 
 function findUserByIdentifier(rawIdentifier: string) {
@@ -3647,4 +3652,11 @@ async function startServer() {
   });
 }
 
-startServer();
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+
+if (!IS_VERCEL) {
+  startServer();
+}
+
+export { app };
+export default app;

@@ -13,7 +13,7 @@ import {
 import { getAuth } from 'firebase/auth';
 import type { BankReference } from '../types';
 
-import firebaseConfig from '../../firebase-applet-config.json';
+import { firebaseConfig } from '../config/firebaseConfig';
 
 let appInstance: any = null;
 let firestoreInstance: Firestore | null = null;
