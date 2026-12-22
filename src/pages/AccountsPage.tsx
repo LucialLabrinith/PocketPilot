@@ -36,6 +36,7 @@ import {
   Zap
 } from 'lucide-react';
 import { ConnectBankModal } from '../components/ConnectBankModal';
+import { BankLinker } from '../components/BankLinker';
 import { BankBranchSelector } from '../components/BankBranchSelector';
 
 interface AccountsPageProps {
@@ -55,6 +56,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onNavigate, onOpenUp
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
+  const [isBankLinkerOpen, setIsBankLinkerOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
 
   // Form State
@@ -368,6 +370,14 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onNavigate, onOpenUp
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => setIsBankLinkerOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 via-sky-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-black text-xs shadow-lg shadow-indigo-600/30 transition-all cursor-pointer active:scale-95"
+            title="Link real bank account credentials via simulated NPCI/Pinnacle API bridge and store in Firestore"
+          >
+            <Landmark className="h-4 w-4" />
+            <span>BankLinker™ (NPCI Bridge)</span>
+          </button>
           <button
             onClick={() => setIsConnectModalOpen(true)}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-lg shadow-emerald-600/25 transition-all cursor-pointer active:scale-95"
@@ -799,6 +809,13 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onNavigate, onOpenUp
       <ConnectBankModal
         isOpen={isConnectModalOpen}
         onClose={() => setIsConnectModalOpen(false)}
+        onSuccess={loadAccounts}
+      />
+
+      {/* BankLinker Secure API Bridge Modal */}
+      <BankLinker
+        isOpen={isBankLinkerOpen}
+        onClose={() => setIsBankLinkerOpen(false)}
         onSuccess={loadAccounts}
       />
     </div>

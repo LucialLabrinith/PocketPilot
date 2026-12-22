@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { Account, LegalTransferCertificate } from '../types';
 import jsQR from 'jsqr';
 import { ConnectBankModal } from './ConnectBankModal';
+import { BankLinker } from './BankLinker';
 import { BankSwitchComplianceModal } from './BankSwitchComplianceModal';
 import { BankBranchSelector } from './BankBranchSelector';
 import {
@@ -352,6 +353,7 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
 
   // Bank Linking & Modal States
   const [isConnectBankModalOpen, setIsConnectBankModalOpen] = useState<boolean>(false);
+  const [isBankLinkerOpen, setIsBankLinkerOpen] = useState<boolean>(false);
 
   const selectedAccount = accounts.find(a => a.id === selectedPayingAccountId) || accounts[0];
   const primaryReceivingAccount = accounts.find(a => a.is_primary_receiving) || accounts[0];
@@ -653,33 +655,15 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
     }
   }, [isCameraActive]);
 
-  // Automatically activate camera when QR scanner tab is opened
+  // Stop camera stream when modal is closed or user changes tab
   useEffect(() => {
-    let active = true;
-    if (isOpen && activeTab === 'QR') {
-      const timer = setTimeout(() => {
-        if (active) {
-          startCamera();
-        }
-      }, 60);
-      return () => {
-        active = false;
-        clearTimeout(timer);
-        stopCamera();
-      };
-    } else {
-      stopCamera();
-    }
     return () => {
-      active = false;
       stopCamera();
     };
   }, [isOpen, activeTab]);
 
-  const handleFileUploadQr = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const decodeImageFile = (file: File) => {
     if (!file) return;
-
     setErrorMessage(null);
     const reader = new FileReader();
     reader.onload = () => {
@@ -728,13 +712,39 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
         if (decodedString) {
           handleDecodedBarcodeOrQr(decodedString);
         } else {
-          setErrorMessage(`No valid UPI QR code or barcode found in "${file.name}". Try a clearer photo or pick a preset merchant below.`);
+          setErrorMessage(`No valid UPI QR code found in "${file.name}". Please upload a clear photo or tap any merchant preset below.`);
         }
       };
       img.src = reader.result as string;
     };
     reader.readAsDataURL(file);
   };
+
+  const handleFileUploadQr = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) decodeImageFile(file);
+    e.target.value = '';
+  };
+
+  // Support pasting QR image screenshot from clipboard directly
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'QR') return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+          const file = items[i].getAsFile();
+          if (file) {
+            decodeImageFile(file);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [isOpen, activeTab]);
 
   // Select Preset Merchant QR
   const handleSelectPresetQr = (qr: typeof PRESET_QR_CODES[0]) => {
@@ -1413,13 +1423,25 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => setIsConnectBankModalOpen(true)}
-                    className="text-sky-300 hover:text-white font-semibold text-[10px] underline cursor-pointer ml-auto"
-                  >
-                    + Connect Another Bank
-                  </button>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setIsBankLinkerOpen(true)}
+                      className="text-emerald-400 hover:text-emerald-300 font-bold text-[10px] underline cursor-pointer flex items-center gap-1"
+                      title="Link real bank account credentials via simulated NPCI/Pinnacle API bridge and store in Firestore"
+                    >
+                      <Landmark className="h-3 w-3" />
+                      <span>BankLinker™ (NPCI Bridge)</span>
+                    </button>
+                    <span className="text-slate-600">•</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsConnectBankModalOpen(true)}
+                      className="text-sky-300 hover:text-white font-semibold text-[10px] underline cursor-pointer"
+                    >
+                      + Connect Bank
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1445,10 +1467,19 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
               {activeTab === 'QR' && (
                 <div className="space-y-3">
                   {/* LIVE CAMERA & QR SCANNER VIEWFINDER */}
+                  {/* QR SCANNER & UPLOAD DROPZONE */}
                   <div className="relative rounded-2xl bg-slate-950 border-2 border-emerald-500/40 overflow-hidden text-white p-3 shadow-inner">
-                    {/* Viewfinder box with animated scan laser */}
-                    <div className="relative h-48 sm:h-56 w-full rounded-xl overflow-hidden bg-slate-900 flex flex-col items-center justify-center border border-slate-800 shadow-inner">
-                      {/* Persistent video element - always mounted so ref and stream attachment never fail */}
+                    {/* Viewfinder box with animated scan laser & drop handler */}
+                    <div
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) decodeImageFile(file);
+                      }}
+                      className="relative h-48 sm:h-56 w-full rounded-xl overflow-hidden bg-slate-900 flex flex-col items-center justify-center border border-slate-800 shadow-inner group"
+                    >
+                      {/* Video element - only active if user explicitly starts camera */}
                       <video
                         ref={(el) => {
                           videoRef.current = el;
@@ -1470,47 +1501,47 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
                         }`}
                       />
 
-                      {/* Offline / Inactive Placeholder Overlay */}
+                      {/* Viewfinder Reticle Corners */}
+                      <div className="absolute inset-3 pointer-events-none border-2 border-dashed border-emerald-400/40 rounded-xl flex flex-col justify-between p-2 z-10">
+                        <div className="flex justify-between">
+                          <div className="w-4 h-4 border-t-2 border-l-2 border-emerald-400"></div>
+                          <div className="w-4 h-4 border-t-2 border-r-2 border-emerald-400"></div>
+                        </div>
+                        {/* Animated Laser Scanning Line */}
+                        <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#34d399] animate-bounce"></div>
+                        <div className="flex justify-between">
+                          <div className="w-4 h-4 border-b-2 border-l-2 border-emerald-400"></div>
+                          <div className="w-4 h-4 border-b-2 border-r-2 border-emerald-400"></div>
+                        </div>
+                      </div>
+
+                      {/* Instant QR Scanner & Dropzone Overlay (Active by default, no camera prompt) */}
                       {!isCameraActive && (
                         <div className="flex flex-col items-center text-center p-4 space-y-2 z-10">
-                          <div className="p-3 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 animate-pulse">
-                            <Scan className="h-8 w-8" />
+                          <div className="p-3 rounded-2xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-xs">
+                            <QrCode className="h-8 w-8" />
                           </div>
-                          <div className="text-xs font-bold text-white">Live Camera Barcode &amp; UPI QR Scanner</div>
-                          <div className="text-[10px] text-slate-400 max-w-xs">
-                            Point device camera at any Google Pay, PhonePe, Paytm, BharatPe QR, or merchant barcode
+                          <div>
+                            <div className="text-xs font-bold text-white">Instant UPI QR Scanner</div>
+                            <div className="text-[11px] text-slate-400 max-w-xs mt-0.5">
+                              Upload QR screenshot, drag &amp; drop an image, or 1-tap merchant presets below.
+                            </div>
                           </div>
                           <button
                             type="button"
-                            onClick={() => startCamera()}
-                            className="mt-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow cursor-pointer flex items-center gap-1.5 active:scale-95 transition-transform"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="mt-1 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-md shadow-emerald-600/30 cursor-pointer flex items-center gap-2 active:scale-95 transition-all"
                           >
-                            <Camera className="h-3.5 w-3.5" />
-                            <span>Start Device Camera</span>
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>Upload QR Code Image</span>
                           </button>
                         </div>
                       )}
 
-                      {/* Viewfinder Reticle Corners */}
-                      {isCameraActive && (
-                        <div className="absolute inset-3 pointer-events-none border-2 border-dashed border-emerald-400/60 rounded-xl flex flex-col justify-between p-2 z-10">
-                          <div className="flex justify-between">
-                            <div className="w-4 h-4 border-t-2 border-l-2 border-emerald-400"></div>
-                            <div className="w-4 h-4 border-t-2 border-r-2 border-emerald-400"></div>
-                          </div>
-                          {/* Animated Laser Scanning Line */}
-                          <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#34d399] animate-bounce"></div>
-                          <div className="flex justify-between">
-                            <div className="w-4 h-4 border-b-2 border-l-2 border-emerald-400"></div>
-                            <div className="w-4 h-4 border-b-2 border-r-2 border-emerald-400"></div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Camera Permission or Hardware Error */}
-                      {cameraError && (
-                        <div className="absolute inset-x-2 top-2 bg-red-950/90 border border-red-500 text-red-200 text-[11px] p-2 rounded-lg z-20 flex items-center gap-1.5">
-                          <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
+                      {/* Camera Notice if user attempted camera without hardware */}
+                      {cameraError && isCameraActive && (
+                        <div className="absolute inset-x-2 top-2 bg-slate-900/95 border border-amber-500/50 text-amber-300 text-[11px] p-2 rounded-lg z-20 flex items-center gap-1.5 shadow-md">
+                          <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
                           <span>{cameraError}</span>
                         </div>
                       )}
@@ -1530,15 +1561,25 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
                     <div className="mt-2.5 flex items-center gap-2">
                       <button
                         type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-all active:scale-95"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Upload QR Image</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={isCameraActive ? () => stopCamera() : () => startCamera()}
-                        className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        className={`py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                           isCameraActive
                             ? 'bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/40'
-                            : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
                         }`}
+                        title="Optionally use physical device camera"
                       >
-                        <Camera className="h-3.5 w-3.5" />
-                        <span>{isCameraActive ? 'Stop Camera' : '📷 Open Camera Scanner'}</span>
+                        <Camera className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>{isCameraActive ? 'Stop Camera' : 'Use Camera'}</span>
                       </button>
 
                       {isCameraActive && (
@@ -1553,15 +1594,6 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                        title="Upload QR Image"
-                      >
-                        <Upload className="h-3.5 w-3.5 text-sky-400" />
-                        <span>Upload Image</span>
-                      </button>
                       <input
                         ref={fileInputRef}
                         type="file"
@@ -2206,6 +2238,16 @@ export const UpiPayModal: React.FC<UpiPayModalProps> = ({
         isOpen={isComplianceModalOpen}
         onClose={() => setIsComplianceModalOpen(false)}
         selectedCertificate={selectedCertForModal}
+      />
+
+      {/* BANKLINKER SECURE API BRIDGE MODAL */}
+      <BankLinker
+        isOpen={isBankLinkerOpen}
+        onClose={() => setIsBankLinkerOpen(false)}
+        onSuccess={() => {
+          setIsBankLinkerOpen(false);
+          loadAccounts();
+        }}
       />
     </div>
   );

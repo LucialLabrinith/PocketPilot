@@ -13,6 +13,7 @@ import {
   BankBranch
 } from '../data/bankCatalog';
 import { BankBranchSelector } from '../components/BankBranchSelector';
+import { BankLinker } from '../components/BankLinker';
 import {
   Building2,
   Smartphone,
@@ -57,6 +58,7 @@ export const LinkedPage: React.FC<LinkedPageProps> = ({ onNavigate }) => {
 
   // Modals
   const [isBankModalOpen, setIsBankModalOpen] = useState(false);
+  const [isBankLinkerOpen, setIsBankLinkerOpen] = useState(false);
   const [isUpiModalOpen, setIsUpiModalOpen] = useState(false);
   const [isInvestmentModalOpen, setIsInvestmentModalOpen] = useState(false);
   const [isSimulateUpiModalOpen, setIsSimulateUpiModalOpen] = useState(false);
@@ -399,17 +401,33 @@ export const LinkedPage: React.FC<LinkedPageProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      {/* Quick Action Cards: Link Bank, Link UPI, Link Investment, Simulate UPI */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Quick Action Cards: BankLinker, Link Bank, Link UPI, Link Investment, Simulate UPI */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <button
+          onClick={() => setIsBankLinkerOpen(true)}
+          className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/80 via-sky-50/50 to-blue-50/80 dark:from-slate-900 dark:via-indigo-950/40 dark:to-slate-900 border-2 border-indigo-500/50 hover:border-indigo-400 shadow-md transition-all text-left group cursor-pointer"
+        >
+          <div className="p-2 rounded-xl bg-indigo-600 text-white w-fit mb-2.5 group-hover:scale-110 transition-transform flex items-center gap-1.5 shadow-sm">
+            <Landmark className="h-4 w-4" />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <h3 className="font-extrabold text-xs text-slate-900 dark:text-white">BankLinker™</h3>
+            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+              NPCI
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">AES-256 vault credentials with live Firestore sync</p>
+        </button>
+
         <button
           onClick={() => setIsBankModalOpen(true)}
-          className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 shadow-sm transition-all text-left group cursor-pointer"
+          className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 shadow-sm transition-all text-left group cursor-pointer"
         >
-          <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-500 w-fit mb-3 group-hover:scale-110 transition-transform">
-            <Building2 className="h-5 w-5" />
+          <div className="p-2 rounded-xl bg-sky-500/10 text-sky-500 w-fit mb-2.5 group-hover:scale-110 transition-transform">
+            <Building2 className="h-4 w-4" />
           </div>
-          <h3 className="font-bold text-sm text-slate-900 dark:text-white">{t('linkBankAccountBtn')}</h3>
-          <p className="text-xs text-slate-500 mt-1">Connect Indian IFSC banks, US routing, UK or global accounts</p>
+          <h3 className="font-bold text-xs text-slate-900 dark:text-white">{t('linkBankAccountBtn')}</h3>
+          <p className="text-[11px] text-slate-500 mt-1">Connect IFSC banks, US routing &amp; global accounts</p>
         </button>
 
         <button
@@ -1016,6 +1034,15 @@ export const LinkedPage: React.FC<LinkedPageProps> = ({ onNavigate }) => {
           </div>
         </div>
       )}
+
+      {/* BankLinker Secure NPCI/Pinnacle Bridge Modal */}
+      <BankLinker
+        isOpen={isBankLinkerOpen}
+        onClose={() => setIsBankLinkerOpen(false)}
+        onSuccess={() => {
+          loadData();
+        }}
+      />
     </div>
   );
 };

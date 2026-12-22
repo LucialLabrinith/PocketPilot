@@ -37,6 +37,7 @@ import {
   searchBranches,
   lookupIfsc
 } from './server/bankDirectory.ts';
+import { globalFinancialRouter } from './server/globalFinancialApi.ts';
 
 const app = express();
 app.use(express.json());
@@ -88,6 +89,10 @@ app.get('/api/health', (_req, res) => {
     transactionsCount: dbStore.db.transactions.length,
     timestamp: new Date().toISOString()
   });
+});
+
+app.get('/health', (_req, res) => {
+  res.json({ status: 'UP', timestamp: new Date().toISOString() });
 });
 
 // SMTP Status and Configuration (allows user to connect Gmail App Password live)
@@ -409,7 +414,7 @@ app.post('/api/auth/verify-otp', (req, res) => {
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post(['/api/auth/login', '/api/auth/login/', '/api/login', '/api/signin', '/api/auth/signin'], async (req, res) => {
   try {
     const { email, password, clientType = 'WEB' } = req.body;
     if (!email || !password) {
@@ -435,31 +440,17 @@ app.post('/api/auth/login', async (req, res) => {
 
     const hash = hashPassword(password);
     if (user.password_hash !== hash) {
-      // Check if user account was created via Google Sign-In without a pre-set user password
-      const isGoogleLinked =
-        (user.password_hash && user.password_hash.startsWith('google-auth-')) ||
-        user.email.toLowerCase() === 'divyaam2008@gmail.com' ||
-        user.password_hash === 'dae53354cb7b85d102dfe38616002467d6b18a94caf7452ae68a5620ffa47cb2';
-
-      if (isGoogleLinked && password && password.length >= 4) {
-        // Automatically establish the user-provided password so both Google and password logins work!
-        user.password_hash = hash;
-        user.is_verified = true;
-        user.updated_at = new Date().toISOString();
-        dbStore.save();
-        console.log(`[AUTH] Successfully established custom password for Google-linked user: ${user.email}`);
-      } else {
-        return res.status(401).json({
-          success: false,
-          passwordMismatch: true,
-          isGoogleLinked,
-          canGoogleSignIn: true,
-          googleEmail: user.email,
-          message: isGoogleLinked
-            ? `Your account (${user.email}) is linked with Google. You can sign in instantly with 1-Tap Google Sign-In, or enter any password of 4+ characters to set your login password.`
-            : `Incorrect password for ${user.email}. Please verify your credentials or click 'Forgot Password?' to reset it.`
-        });
-      }
+      const isGoogleLinked = Boolean(user.password_hash && user.password_hash.startsWith('google-auth-'));
+      return res.status(401).json({
+        success: false,
+        passwordMismatch: true,
+        isGoogleLinked,
+        canGoogleSignIn: isGoogleLinked,
+        googleEmail: user.email,
+        message: isGoogleLinked
+          ? `This account was registered via Google Sign-In and has no password set yet. Please use 'Sign in with Google' or use 'Sign in with Email OTP'.`
+          : `Incorrect password for ${user.email}. Please enter your correct password, or sign in using Email OTP / Google.`
+      });
     }
 
     if (!user.is_verified) {
@@ -537,7 +528,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-app.post('/api/auth/google', async (req, res) => {
+app.post(['/api/auth/google', '/api/auth/google/', '/api/google', '/api/auth/google-login'], async (req, res) => {
   try {
     const { credential, email, fullName, googleId, clientType = 'WEB' } = req.body;
     let userEmail = email;
@@ -1182,6 +1173,262 @@ app.post('/api/accounts/:id/reconcile', authenticate, (req, res) => {
 
   dbStore.save();
   res.json({ success: true, message: 'Account and associated transactions marked as reconciled.', data: account });
+});
+
+// ---------------------------------------------------------------------------
+// 2.5 SIMULATED SECURE API BRIDGE (NPCI & PINNACLE CBS INTEGRATION)
+// ---------------------------------------------------------------------------
+
+app.post('/api/bank-bridge/verify', authenticate, (req, res) => {
+  try {
+    const user = (req as any).user;
+    const {
+      bankName,
+      accountNumber,
+      ifscCode,
+      branchName = 'Authorized Central Branch',
+      accountHolder = user.full_name || 'Account Holder',
+      accountType = 'SAVINGS',
+      balance = '25000.00',
+      upiVpa,
+      upiPin
+    } = req.body;
+
+    if (!bankName || !bankName.trim()) {
+      return res.status(400).json({ success: false, message: 'Bank name is required.' });
+    }
+    if (!accountNumber || accountNumber.trim().length < 4) {
+      return res.status(400).json({ success: false, message: 'Valid bank account number is required.' });
+    }
+    if (!ifscCode || ifscCode.trim().length < 4) {
+      return res.status(400).json({ success: false, message: 'Valid IFSC code is required.' });
+    }
+
+    const now = new Date().toISOString();
+    const cleanAccountNumber = accountNumber.trim();
+    const cleanIfsc = ifscCode.trim().toUpperCase();
+    const maskedNumber = maskAccountNumber(cleanAccountNumber);
+    
+    // NPCI & Pinnacle CBS Clearing artifacts
+    const npciRrn = generateNpciRrn();
+    const pinnacleCbsRef = generatePinnacleRef();
+    const switchAuthCode = generateBankSwitchAuth();
+
+    // Encrypt real bank account credentials with AES-256-GCM
+    const credentialPayload = JSON.stringify({
+      account_number: cleanAccountNumber,
+      ifsc_code: cleanIfsc,
+      account_holder: accountHolder,
+      routing_code: cleanIfsc,
+      authorized_at: now,
+      npci_rrn: npciRrn,
+      pinnacle_cbs_ref: pinnacleCbsRef
+    });
+    const encryptedPayload = encryptFinancialData(credentialPayload);
+
+    // Format balance
+    const numBal = parseFloat(balance || '0');
+    const formattedBal = (Math.round((numBal + Number.EPSILON) * 100) / 100).toFixed(2);
+
+    // Compute UPI handle if not provided
+    const userHandle = user.email ? user.email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : 'user';
+    const computedVpa = upiVpa?.trim() || `${userHandle}@${cleanIfsc.slice(0, 4).toLowerCase()}`;
+
+    // Create or update account in local ledger store
+    const accountId = crypto.randomUUID();
+    const newAccount: AccountRecord = {
+      id: accountId,
+      user_id: user.id,
+      name: `${bankName.trim()} (${accountType === 'SAVINGS' ? 'Savings' : 'Current'})`,
+      account_type: accountType,
+      opening_balance: formattedBal,
+      current_balance: formattedBal,
+      currency: user.currency || 'INR',
+      account_number: maskedNumber,
+      account_number_masked: maskedNumber,
+      account_number_encrypted: encryptFinancialData(cleanAccountNumber),
+      ifsc_code: cleanIfsc,
+      ifsc_code_encrypted: encryptFinancialData(cleanIfsc),
+      branch_name: branchName.trim(),
+      institution: bankName.trim(),
+      country: 'IN',
+      is_linked: true,
+      linked_provider: 'NPCI_PINNACLE_CBS_BRIDGE',
+      last_synced_at: now,
+      sync_status: 'SYNCED',
+      is_reconciled: true,
+      last_reconciled_at: now,
+      is_primary_receiving: true,
+      upi_vpa: computedVpa,
+      upi_pin: upiPin?.trim() || '1234',
+      created_at: now,
+      updated_at: now,
+    };
+    newAccount.security_seal = generateSecuritySeal(newAccount);
+
+    // If setting as primary receiving, unset others
+    dbStore.db.accounts.forEach(a => {
+      if (a.user_id === user.id) a.is_primary_receiving = false;
+    });
+
+    dbStore.db.accounts.push(newAccount);
+
+    // Add audit log
+    dbStore.db.sync_audit_logs.push({
+      id: crypto.randomUUID(),
+      user_id: user.id,
+      client_type: 'WEB',
+      action: 'NPCI_PINNACLE_CBS_LINK',
+      details: `Linked real bank account ${bankName} (${maskedNumber}) via simulated bridge. RRN: ${npciRrn}`,
+      timestamp: now,
+    });
+
+    dbStore.save();
+
+    const bankRef = {
+      id: `bank_ref_${crypto.randomUUID().substring(0, 12)}`,
+      user_id: user.id,
+      account_id: accountId,
+      bank_name: bankName.trim(),
+      account_holder: accountHolder,
+      masked_account_number: maskedNumber,
+      encrypted_account_payload: encryptedPayload,
+      ifsc_code: cleanIfsc,
+      branch_name: branchName.trim(),
+      account_type: accountType,
+      current_balance: formattedBal,
+      currency: user.currency || 'INR',
+      upi_vpa: computedVpa,
+      verification_status: 'ACTIVE' as const,
+      npci_rrn: npciRrn,
+      pinnacle_cbs_ref: pinnacleCbsRef,
+      switch_auth_code: switchAuthCode,
+      security_seal: newAccount.security_seal || '',
+      is_primary: true,
+      last_probed_at: now,
+      created_at: now,
+      updated_at: now,
+    };
+
+    res.json({
+      success: true,
+      message: `Bank account verified through NPCI Central Switch & Pinnacle CBS. Reference encrypted and ready for Firestore persistence.`,
+      data: bankRef,
+      account: {
+        ...newAccount,
+        account_number_encrypted: undefined,
+        ifsc_code_encrypted: undefined,
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.get('/api/bank-bridge/references', authenticate, (req, res) => {
+  try {
+    const user = (req as any).user;
+    const linkedAccounts = dbStore.db.accounts.filter(a => a.user_id === user.id && a.is_linked);
+    const references = linkedAccounts.map(a => ({
+      id: `bank_ref_${a.id.substring(0, 12)}`,
+      user_id: a.user_id,
+      account_id: a.id,
+      bank_name: a.institution || a.name,
+      account_holder: user.full_name || 'Account Holder',
+      masked_account_number: a.account_number_masked || maskAccountNumber(a.account_number || ''),
+      encrypted_account_payload: a.account_number_encrypted || '',
+      ifsc_code: a.ifsc_code || 'SBIN0000300',
+      branch_name: a.branch_name || 'Central Branch',
+      account_type: a.account_type || 'SAVINGS',
+      current_balance: a.current_balance,
+      currency: a.currency,
+      upi_vpa: a.upi_vpa || `${user.email?.split('@')[0]}@upi`,
+      verification_status: 'ACTIVE' as const,
+      npci_rrn: generateNpciRrn(),
+      pinnacle_cbs_ref: generatePinnacleRef(),
+      switch_auth_code: generateBankSwitchAuth(),
+      security_seal: a.security_seal || generateSecuritySeal(a),
+      is_primary: !!a.is_primary_receiving,
+      last_probed_at: a.last_synced_at || a.updated_at,
+      created_at: a.created_at,
+      updated_at: a.updated_at,
+    }));
+
+    res.json({ success: true, data: references });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/bank-bridge/probe-balance', authenticate, (req, res) => {
+  try {
+    const user = (req as any).user;
+    const { accountId } = req.body;
+    const account = dbStore.db.accounts.find(a => (a.id === accountId || accountId === `bank_ref_${a.id.substring(0, 12)}`) && a.user_id === user.id);
+
+    if (!account) {
+      return res.status(404).json({ success: false, message: 'Linked account reference not found.' });
+    }
+
+    const now = new Date().toISOString();
+    const rrn = generateNpciRrn();
+    const pinnacleRef = generatePinnacleRef();
+    const authCode = generateBankSwitchAuth();
+
+    // Trace ISO 20022 clearing packet
+    const isoTrace = `ISO20022:pacs.008.001.08|MSG_ID:${crypto.randomUUID()}|INST_DATE:${now}|CRE_DT:${now}|RRN:${rrn}|CBS_HOST:PINNACLE_HOST_ACTIVE|CLEARING_MEMBER:${account.ifsc_code || 'SBIN0000300'}|STATUS:ACTC/SETTLED`;
+
+    account.last_synced_at = now;
+    account.sync_status = 'SYNCED';
+    account.security_seal = generateSecuritySeal(account);
+    dbStore.save();
+
+    res.json({
+      success: true,
+      message: `Pinnacle CBS Host responded with verified clearing status: ONLINE.`,
+      data: {
+        success: true,
+        reference_id: account.id,
+        bank_name: account.institution || account.name,
+        account_number_masked: account.account_number_masked || maskAccountNumber(account.account_number || ''),
+        account_holder: user.full_name || 'Account Holder',
+        cbs_host_status: 'ONLINE',
+        clearing_network: 'NPCI_IMPS_UPI_2_0',
+        pinnacle_cbs_ref: pinnacleRef,
+        npci_rrn: rrn,
+        switch_auth_code: authCode,
+        probe_timestamp: now,
+        cbs_account_balance: account.current_balance,
+        currency: account.currency,
+        ledger_status: 'SYNCHRONIZED',
+        iso_20022_trace: isoTrace,
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/bank-bridge/references/:id', authenticate, (req, res) => {
+  try {
+    const user = (req as any).user;
+    const refId = req.params.id;
+    const accountIndex = dbStore.db.accounts.findIndex(a => (a.id === refId || refId === `bank_ref_${a.id.substring(0, 12)}`) && a.user_id === user.id);
+
+    if (accountIndex === -1) {
+      return res.status(404).json({ success: false, message: 'Bank reference not found.' });
+    }
+
+    const account = dbStore.db.accounts[accountIndex];
+    account.is_linked = false;
+    account.sync_status = 'ERROR';
+    account.updated_at = new Date().toISOString();
+    dbStore.save();
+
+    res.json({ success: true, message: `Bank reference unlinked from secure bridge.` });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -3255,6 +3502,17 @@ app.post('/api/pocketmoney/spend', authenticate, (req, res) => {
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message });
   }
+});
+
+// Mount PocketPilot Global Financial V1 REST API
+app.use('/api/v1', globalFinancialRouter);
+
+// Explicit JSON 404 handler for unhandled /api/* routes so they never fall through to Vite HTML
+app.all('/api/*', (req, res) => {
+  return res.status(404).json({
+    success: false,
+    message: `API endpoint ${req.method} ${req.path} not found.`
+  });
 });
 
 // ---------------------------------------------------------------------------

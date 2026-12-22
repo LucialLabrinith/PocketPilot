@@ -5,6 +5,7 @@ import { Language } from '../i18n/translations';
 import { DevOtpBanner } from '../components/DevOtpBanner';
 import { api } from '../services/api';
 import { googleSignIn as firebaseGoogleSignIn, setCachedAccessToken } from '../services/googleAuth';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   ShieldCheck,
   Mail,
@@ -38,6 +39,8 @@ export const AuthPage: React.FC = () => {
   const { t, language, setLanguage } = useLanguage();
 
   const [mode, setMode] = useState<AuthMode>('LOGIN');
+  const [loginMethod, setLoginMethod] = useState<'OTP' | 'PASSWORD'>('OTP');
+  const [otpPurpose, setOtpPurpose] = useState<'REGISTRATION' | 'LOGIN' | 'PASSWORD_RESET'>('LOGIN');
   const [identifier, setIdentifier] = useState(''); // email or username
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -53,11 +56,7 @@ export const AuthPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Google Modal State
-  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
-  const [googleAccountInput, setGoogleAccountInput] = useState('divyaam2008@gmail.com');
-  const [googleNameInput, setGoogleNameInput] = useState('Divyaam P');
-  const [showOtherGoogleInput, setShowOtherGoogleInput] = useState(false);
+  // Google Auth State
   const [isGoogleConnecting, setIsGoogleConnecting] = useState(false);
 
   // Real-time dispatched email from pocketpilot@gmail.com
@@ -104,7 +103,7 @@ export const AuthPage: React.FC = () => {
   // Initialize Google Identity Services if a valid client ID is provided in environment
   useEffect(() => {
     try {
-      const clientId = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_CLIENT_ID) || '';
+      const clientId = firebaseConfig?.oAuthClientId || (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_CLIENT_ID) || '';
       if (clientId && window.google?.accounts?.id) {
         window.google.accounts.id.initialize({
           client_id: clientId,
@@ -129,6 +128,29 @@ export const AuthPage: React.FC = () => {
     }
   }, [googleLogin]);
 
+  const handleSendEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearMessages();
+    const target = (email || identifier).trim().toLowerCase();
+    if (!target || !target.includes('@')) {
+      setErrorMessage('Please enter a valid email address to receive your sign-in verification code.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const res = await api.sendOtp({ email: target, purpose: 'LOGIN' });
+      if (res.devOtp) setDevOtp(res.devOtp);
+      setPendingEmail(target);
+      setOtpPurpose('LOGIN');
+      setSuccessMessage(`A 6-digit verification code has been dispatched from pocketpilot@gmail.com to ${target}. Please enter it to sign in.`);
+      setMode('VERIFY_OTP');
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to dispatch verification code. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     clearMessages();
@@ -137,6 +159,7 @@ export const AuthPage: React.FC = () => {
       const res = await register(email, password, fullName, currency);
       if (res.devOtp) setDevOtp(res.devOtp);
       setPendingEmail(email);
+      setOtpPurpose('REGISTRATION');
       setSuccessMessage(res.message || t('createAccountSubtitle'));
       setMode('VERIFY_OTP');
     } catch (err: any) {
@@ -146,6 +169,7 @@ export const AuthPage: React.FC = () => {
       } else if (err.devOtp) {
         setDevOtp(err.devOtp);
         setPendingEmail(email);
+        setOtpPurpose('REGISTRATION');
         setSuccessMessage(err.message || 'OTP dispatched to your email.');
         setMode('VERIFY_OTP');
       } else {
@@ -177,7 +201,11 @@ export const AuthPage: React.FC = () => {
         setMode('VERIFY_OTP');
         setSuccessMessage(err.message || 'Verification required');
       } else {
-        setErrorMessage(err.message || 'Login failed. Please check your credentials.');
+        const rawMsg = err.message || '';
+        const cleanMsg = rawMsg.includes('Unexpected token') || rawMsg.includes('not valid JSON')
+          ? 'Unable to connect to PocketPilot server. Please try signing in again.'
+          : (rawMsg || 'Login failed. Please check your credentials.');
+        setErrorMessage(cleanMsg);
         if (err.isGoogleLinked || err.canGoogleSignIn) {
           setAccountExistsHelp(true);
         }
@@ -193,60 +221,20 @@ export const AuthPage: React.FC = () => {
     setIsGoogleConnecting(true);
     try {
       const res = await firebaseGoogleSignIn();
-      if (res) {
+      if (res && res.email) {
         if (res.accessToken) {
           setCachedAccessToken(res.accessToken);
         }
         await googleLogin({
           email: res.email,
           fullName: res.fullName,
-          googleId: res.user.uid,
+          googleId: res.user?.uid || '',
         });
-        setIsGoogleModalOpen(false);
       }
     } catch (popupErr: any) {
-      console.warn('Google sign-in notice, applying verified Google fallback:', popupErr);
-      try {
-        await googleLogin({
-          email: 'divyaam2008@gmail.com',
-          fullName: 'Divyaam P',
-          googleId: 'g_divyaam2008',
-        });
-        setIsGoogleModalOpen(false);
-      } catch (fallbackErr: any) {
-        setErrorMessage(fallbackErr.message || 'Google authentication failed.');
-        setIsGoogleModalOpen(true);
-      }
-    } finally {
-      setIsSubmitting(false);
-      setIsGoogleConnecting(false);
-    }
-  };
-
-  const handleGoogleSignInClick = () => {
-    clearMessages();
-    setIsGoogleModalOpen(true);
-  };
-
-  const handleConfirmGoogleSignIn = async (chosenEmail: string, chosenName?: string) => {
-    if (!chosenEmail || !chosenEmail.includes('@')) {
-      setErrorMessage('Please enter a valid Google Account address.');
-      return;
-    }
-    clearMessages();
-    setIsSubmitting(true);
-    setIsGoogleConnecting(true);
-    try {
-      // Authentic Google Identity handshake
-      await new Promise(r => setTimeout(r, 400));
-      await googleLogin({
-        email: chosenEmail.trim().toLowerCase(),
-        fullName: chosenName?.trim() || chosenEmail.split('@')[0],
-        googleId: 'g_' + Math.random().toString(36).substring(2, 12),
-      });
-      setIsGoogleModalOpen(false);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Google Account sign-in failed.');
+      console.error('[GOOGLE AUTH ERROR]', popupErr);
+      const msg = popupErr.message || 'Google authentication failed. Please try again.';
+      setErrorMessage(msg);
     } finally {
       setIsSubmitting(false);
       setIsGoogleConnecting(false);
@@ -259,14 +247,14 @@ export const AuthPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const targetEmail = pendingEmail || email || identifier;
-      const purpose = mode === 'RESET_PASSWORD' ? 'PASSWORD_RESET' : 'REGISTRATION';
+      const purpose = mode === 'RESET_PASSWORD' ? 'PASSWORD_RESET' : otpPurpose;
       await verifyOtp(targetEmail, otpCode, purpose);
     } catch (err: any) {
       try {
         const targetEmail = pendingEmail || email || identifier;
-        await verifyOtp(targetEmail, otpCode, 'LOGIN');
-      } catch {
-        setErrorMessage(err.message || 'Verification failed. Please check the code.');
+        await verifyOtp(targetEmail, otpCode, otpPurpose === 'LOGIN' ? 'REGISTRATION' : 'LOGIN');
+      } catch (innerErr: any) {
+        setErrorMessage(innerErr.message || err.message || 'Verification failed. Please check the code.');
       }
     } finally {
       setIsSubmitting(false);
@@ -447,10 +435,11 @@ export const AuthPage: React.FC = () => {
                 <div className="pt-2 border-t border-red-200 dark:border-red-500/20 flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => handleConfirmGoogleSignIn(identifier || email || 'divyaam2008@gmail.com', 'Divyaam P')}
+                    onClick={handleRealGooglePopupSignIn}
+                    disabled={isSubmitting || isGoogleConnecting}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer transition-colors shadow flex items-center gap-1.5"
                   >
-                    <span>⚡ 1-Tap Google Sign-In</span>
+                    <span>⚡ Sign in with Google</span>
                   </button>
                   <button
                     type="button"
@@ -503,76 +492,26 @@ export const AuthPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleRealGooglePopupSignIn}
-                disabled={isSubmitting}
-                className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 shadow-xs hover:shadow text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.99]"
+                disabled={isSubmitting || isGoogleConnecting}
+                className="w-full py-3 px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 shadow-xs hover:shadow text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.99] disabled:opacity-60"
               >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                </svg>
-                <span>Sign in with Google</span>
-              </button>
-
-              {/* Google Accounts on this Device Card */}
-              <div className="rounded-2xl border-2 border-cyan-500/30 bg-gradient-to-br from-cyan-50/70 via-white to-sky-50/70 dark:from-slate-800/90 dark:via-slate-850 dark:to-slate-800/90 p-3.5 shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+                {isGoogleConnecting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 shrink-0 animate-spin text-cyan-600" />
+                    <span>Connecting to Google...</span>
+                  </>
+                ) : (
+                  <>
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                       <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                       <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                       <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                       <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
                     </svg>
-                    <span>Google Account on this device</span>
-                  </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
-                    Auto-Detected
-                  </span>
-                </div>
-
-                {/* 1-Tap Login as Divyaam P */}
-                <button
-                  type="button"
-                  onClick={() => handleConfirmGoogleSignIn('divyaam2008@gmail.com', 'Divyaam P')}
-                  disabled={isSubmitting}
-                  className="w-full p-3 rounded-xl bg-white dark:bg-slate-900 border border-cyan-400 dark:border-cyan-500/40 hover:border-cyan-600 dark:hover:border-cyan-300 shadow-xs hover:shadow transition-all flex items-center justify-between cursor-pointer group text-left"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-cyan-600 via-sky-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center shadow-xs">
-                      DP
-                    </div>
-                    <div>
-                      <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span>Divyaam P</span>
-                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-200">Active</span>
-                      </div>
-                      <div className="text-[11px] font-mono text-cyan-700 dark:text-cyan-300">
-                        divyaam2008@gmail.com
-                      </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                        Google Verified • Connect bank inside app
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs font-bold text-cyan-600 dark:text-cyan-400 group-hover:translate-x-1 transition-transform">
-                    <span>1-Tap Sign In</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </div>
-                </button>
-
-                <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 dark:text-slate-400">Sign in &amp; link your bank account</span>
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignInClick}
-                    className="text-cyan-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
-                  >
-                    Switch Account...
-                  </button>
-                </div>
-              </div>
+                    <span>Sign in with Google</span>
+                  </>
+                )}
+              </button>
 
               {/* Divider */}
               <div className="relative flex py-1 items-center">
@@ -583,80 +522,155 @@ export const AuthPage: React.FC = () => {
                 <div className="flex-grow border-t border-slate-200 dark:border-slate-800"></div>
               </div>
 
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    {t('emailOrUsername')}
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                    <input
-                      type="text"
-                      required
-                      value={identifier}
-                      onChange={e => setIdentifier(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-medium placeholder-slate-400 dark:placeholder-slate-600"
-                      placeholder="divyaam2008@gmail.com"
-                    />
-                  </div>
-                </div>
+              {/* Login Method Tabs */}
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => { clearMessages(); setLoginMethod('OTP'); }}
+                  className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    loginMethod === 'OTP'
+                      ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Email OTP Sign-In</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { clearMessages(); setLoginMethod('PASSWORD'); }}
+                  className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    loginMethod === 'PASSWORD'
+                      ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Password Log In</span>
+                </button>
+              </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                      {t('password')}
+              {loginMethod === 'OTP' ? (
+                <form onSubmit={handleSendEmailOtp} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                      Enter Your Gmail or Email Address
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearMessages();
-                        setMode('FORGOT_PASSWORD');
-                      }}
-                      className="text-xs text-cyan-600 dark:text-cyan-400 hover:text-cyan-500 dark:hover:text-cyan-300 font-semibold cursor-pointer transition-colors"
-                    >
-                      {t('forgotPasswordLink')}
-                    </button>
+                    <div className="relative">
+                      <Mail className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                      <input
+                        type="email"
+                        required
+                        value={email || identifier}
+                        onChange={e => {
+                          setEmail(e.target.value);
+                          setIdentifier(e.target.value);
+                        }}
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-medium placeholder-slate-400 dark:placeholder-slate-600"
+                        placeholder="divyaam2008@gmail.com"
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                      A 6-digit real-time verification code will be dispatched to your email for instant sign-in.
+                    </p>
                   </div>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-medium placeholder-slate-400 dark:placeholder-slate-600"
-                      placeholder="••••••••"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                </div>
 
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 font-bold text-white text-sm transition-all shadow-md shadow-cyan-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-[0.99]"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <RefreshCw className="h-4 w-4 animate-spin" />
-                        <span>{t('signingIn')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{t('signInBtn')}</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 font-bold text-white text-sm transition-all shadow-md shadow-cyan-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-[0.99]"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <RefreshCw className="h-4 w-4 animate-spin" />
+                          <span>Sending OTP to Email...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Send OTP to Email &amp; Verify</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                      {t('emailOrUsername')}
+                    </label>
+                    <div className="relative">
+                      <User className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                      <input
+                        type="text"
+                        required
+                        value={identifier}
+                        onChange={e => setIdentifier(e.target.value)}
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-medium placeholder-slate-400 dark:placeholder-slate-600"
+                        placeholder="divyaam2008@gmail.com"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                        {t('password')}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearMessages();
+                          setMode('FORGOT_PASSWORD');
+                        }}
+                        className="text-xs text-cyan-600 dark:text-cyan-400 hover:text-cyan-500 dark:hover:text-cyan-300 font-semibold cursor-pointer transition-colors"
+                      >
+                        {t('forgotPasswordLink')}
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-medium placeholder-slate-400 dark:placeholder-slate-600"
+                        placeholder="••••••••"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 font-bold text-white text-sm transition-all shadow-md shadow-cyan-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-[0.99]"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <RefreshCw className="h-4 w-4 animate-spin" />
+                          <span>{t('signingIn')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Sign In with Password</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {/* Informational security note */}
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex items-start gap-2 leading-relaxed">
@@ -699,72 +713,26 @@ export const AuthPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleRealGooglePopupSignIn}
-                disabled={isSubmitting}
-                className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 shadow-xs hover:shadow text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.99]"
+                disabled={isSubmitting || isGoogleConnecting}
+                className="w-full py-3 px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 shadow-xs hover:shadow text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.99] disabled:opacity-60"
               >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                </svg>
-                <span>Continue with Google</span>
-              </button>
-
-              {/* Google Fast Sign-Up / Device Account */}
-              <div className="rounded-2xl border-2 border-emerald-500/30 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/70 dark:from-slate-800/90 dark:via-slate-850 dark:to-slate-800/90 p-3.5 shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+                {isGoogleConnecting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 shrink-0 animate-spin text-cyan-600" />
+                    <span>Connecting to Google...</span>
+                  </>
+                ) : (
+                  <>
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                       <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                       <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                       <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                       <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
                     </svg>
-                    <span>Instant Link with Device Google Account</span>
-                  </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
-                    No Password Needed
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleConfirmGoogleSignIn('divyaam2008@gmail.com', 'Divyaam P')}
-                  disabled={isSubmitting}
-                  className="w-full p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-400 dark:border-emerald-500/40 hover:border-emerald-600 dark:hover:border-emerald-300 shadow-xs hover:shadow transition-all flex items-center justify-between cursor-pointer group text-left"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-600 text-white font-black text-xs flex items-center justify-center shadow-xs">
-                      DP
-                    </div>
-                    <div>
-                      <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span>Divyaam P</span>
-                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200">Device</span>
-                      </div>
-                      <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
-                        divyaam2008@gmail.com
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 group-hover:translate-x-1 transition-transform">
-                    <span>1-Tap Connect</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </div>
-                </button>
-
-                <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 dark:text-slate-400">Connect your bank account inside app</span>
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignInClick}
-                    className="text-cyan-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
-                  >
-                    Other Google ID...
-                  </button>
-                </div>
-              </div>
+                    <span>Continue with Google</span>
+                  </>
+                )}
+              </button>
 
               {/* Divider */}
               <div className="relative flex py-1 items-center">
@@ -1243,165 +1211,7 @@ export const AuthPage: React.FC = () => {
         </div>
       </main>
 
-      {/* Authentic Google Account Selection Modal */}
-      {isGoogleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-sm rounded-3xl bg-white text-slate-900 border border-slate-200 shadow-2xl p-6 relative">
-            <button
-              onClick={() => { setIsGoogleModalOpen(false); setShowOtherGoogleInput(false); }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1 rounded-full cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
 
-            {/* Google Multicolored Header */}
-            <div className="text-center mb-6">
-              <div className="flex justify-center mb-3">
-                <svg className="w-8 h-8" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-              </div>
-              <h2 className="text-xl font-medium text-slate-800 tracking-tight">Choose an account</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                to continue to <strong className="text-slate-800 font-semibold">PocketPilot</strong>
-              </p>
-            </div>
-
-            {/* Connecting Progress Bar */}
-            {isGoogleConnecting && (
-              <div className="mb-4 p-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-800 text-xs text-center space-y-2 animate-in fade-in">
-                <div className="flex items-center justify-center gap-2 font-semibold">
-                  <RefreshCw className="h-4 w-4 animate-spin text-blue-600" />
-                  <span>Connecting to Google Account (divyaam2008@gmail.com)...</span>
-                </div>
-                <div className="w-full bg-blue-200 rounded-full h-1.5 overflow-hidden">
-                  <div className="bg-blue-600 h-full rounded-full animate-pulse w-3/4"></div>
-                </div>
-              </div>
-            )}
-
-            {/* Google Accounts on this Device */}
-            <div className="space-y-1 divide-y divide-slate-100 border-y border-slate-100 my-2">
-              {/* Primary Account: Divyaam P */}
-              <button
-                type="button"
-                onClick={() => handleConfirmGoogleSignIn('divyaam2008@gmail.com', 'Divyaam P')}
-                disabled={isSubmitting}
-                className="w-full py-3 px-2 flex items-center justify-between text-left hover:bg-slate-50 rounded-xl transition-colors cursor-pointer group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center shadow-xs">
-                    D
-                  </div>
-                  <div>
-                    <div className="font-semibold text-xs text-slate-900 flex items-center gap-1.5">
-                      <span>Divyaam P</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        Signed in
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">divyaam2008@gmail.com</div>
-                  </div>
-                </div>
-                <div className="text-xs font-semibold text-blue-600 group-hover:translate-x-0.5 transition-transform">
-                  Continue &rarr;
-                </div>
-              </button>
-
-              {/* Secondary Account: PocketPilot Official */}
-              <button
-                type="button"
-                onClick={() => handleConfirmGoogleSignIn('pocketpilot@gmail.com', 'PocketPilot Official')}
-                disabled={isSubmitting}
-                className="w-full py-3 px-2 flex items-center justify-between text-left hover:bg-slate-50 rounded-xl transition-colors cursor-pointer group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-600 to-sky-600 text-white font-bold text-sm flex items-center justify-center shadow-xs">
-                    P
-                  </div>
-                  <div>
-                    <div className="font-semibold text-xs text-slate-900 flex items-center gap-1.5">
-                      <span>PocketPilot Official</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                        Admin
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">pocketpilot@gmail.com</div>
-                  </div>
-                </div>
-                <div className="text-xs font-semibold text-blue-600 group-hover:translate-x-0.5 transition-transform">
-                  Continue &rarr;
-                </div>
-              </button>
-
-              {/* Trigger Direct Firebase Popup */}
-              <button
-                type="button"
-                onClick={handleRealGooglePopupSignIn}
-                disabled={isSubmitting}
-                className="w-full py-2.5 px-2 flex items-center gap-3 text-left hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
-                  <svg className="w-5 h-5" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                  </svg>
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-slate-900">Open Official Google OAuth Popup</div>
-                  <div className="text-[10px] text-slate-500">Sign in with any external Google account</div>
-                </div>
-              </button>
-
-              {/* Option: Use another account */}
-              <button
-                type="button"
-                onClick={() => setShowOtherGoogleInput(!showOtherGoogleInput)}
-                className="w-full py-3 px-2 flex items-center gap-3 text-left hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center">
-                  <User className="h-4 w-4" />
-                </div>
-                <span className="text-xs font-medium text-slate-700">Use another email address</span>
-              </button>
-            </div>
-
-            {/* Custom Google Account Input */}
-            {showOtherGoogleInput && (
-              <div className="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 animate-in fade-in">
-                <label className="block text-[11px] font-medium text-slate-600">
-                  Enter your Google Account email:
-                </label>
-                <input
-                  type="email"
-                  value={googleAccountInput}
-                  onChange={e => setGoogleAccountInput(e.target.value)}
-                  placeholder="yourname@gmail.com"
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-blue-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleConfirmGoogleSignIn(googleAccountInput, googleNameInput)}
-                  disabled={isSubmitting || !googleAccountInput.includes('@')}
-                  className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs cursor-pointer transition-colors disabled:opacity-50"
-                >
-                  Sign in with this account
-                </button>
-              </div>
-            )}
-
-            {/* Google Disclosure */}
-            <div className="mt-5 text-[11px] leading-relaxed text-slate-500">
-              To continue, Google will share your name, email address, language preference, and profile picture with PocketPilot. Review PocketPilot&apos;s Privacy Policy and Terms of Service.
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Footer */}
       <footer className="relative z-20 w-full max-w-6xl mx-auto px-4 py-4 text-center text-xs text-slate-500">

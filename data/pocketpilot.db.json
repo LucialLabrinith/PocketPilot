@@ -23,12 +23,12 @@
     {
       "id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
       "email": "divyaam2008@gmail.com",
-      "password_hash": "5cb378efd457ab4d20622432896135b5feb4a8cbcf9dd3296052492190500006",
+      "password_hash": "63f9d8007082088350f4f8dd89d346d2873b5e072e6072034ba9e5078aea95e8",
       "full_name": "Divyaam P",
       "currency": "INR",
       "is_verified": true,
       "created_at": "2026-10-22T15:10:03.919Z",
-      "updated_at": "2026-10-26T09:10:18.131Z"
+      "updated_at": "2026-11-01T13:55:29.387Z"
     },
     {
       "id": "0b13aecf-3a0d-402d-a510-138f087fc98e",
@@ -217,6 +217,18 @@
       "expires_at": "2026-10-25T13:08:58.534Z",
       "is_used": true,
       "created_at": "2026-10-25T12:58:58.534Z"
+    },
+    {
+      "id": "b295680c-b10e-4b4e-842f-1306e45033fb",
+      "email": "divyaam2008@gmail.com",
+      "otp_code": "336534",
+      "purpose": "LOGIN",
+      "attempts": 0,
+      "resend_count": 0,
+      "last_sent_at": "2026-11-01T13:55:29.377Z",
+      "expires_at": "2026-11-01T14:05:29.377Z",
+      "is_used": true,
+      "created_at": "2026-11-01T13:55:29.377Z"
     }
   ],
   "sessions": [
@@ -373,110 +385,58 @@
       "client_type": "WEB",
       "created_at": "2026-10-26T14:26:35.509Z",
       "expires_at": "2026-11-02T14:26:35.509Z"
-    }
-  ],
-  "accounts": [
-    {
-      "id": "04782644-d7e5-47a6-be08-8e8776638798",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "name": "Main Checking",
-      "account_type": "CHECKING",
-      "opening_balance": "3000.00",
-      "current_balance": "4800.00",
-      "currency": "USD",
-      "institution": "Chase",
-      "is_reconciled": true,
-      "last_reconciled_at": "2026-10-22T13:56:19.115Z",
-      "created_at": "2026-10-22T13:56:19.115Z",
-      "updated_at": "2026-10-22T13:56:19.208Z"
     },
     {
-      "id": "e9b2c156-eaba-47d5-b058-18bd3479bd6b",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "name": "Emergency Savings",
-      "account_type": "SAVINGS",
-      "opening_balance": "5000.00",
-      "current_balance": "6518.96",
-      "currency": "USD",
-      "institution": "Marcus",
-      "is_reconciled": true,
-      "last_reconciled_at": "2026-10-22T13:56:19.160Z",
-      "created_at": "2026-10-22T13:56:19.160Z",
-      "updated_at": "2026-10-22T14:24:26.339Z"
-    },
-    {
-      "id": "48e7965c-dce5-453b-a9ef-795d6b057474",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "name": "State Bank of India (8291)",
-      "account_type": "SAVINGS",
-      "opening_balance": "45000.00",
-      "current_balance": "44278.77",
-      "currency": "USD",
-      "account_number": "•••• 8291",
-      "institution": "State Bank of India",
-      "is_reconciled": true,
-      "last_reconciled_at": "2026-10-22T14:23:57.853Z",
-      "is_linked": true,
-      "linked_provider": "State Bank of India",
-      "created_at": "2026-10-22T14:23:57.853Z",
-      "updated_at": "2026-10-22T14:24:26.339Z"
-    },
-    {
-      "id": "f9fb9e4a-900a-46dc-b0c5-e6b6013e1f1e",
-      "user_id": "0b13aecf-3a0d-402d-a510-138f087fc98e",
-      "name": "HDFC Salary Vault",
-      "account_type": "SAVINGS",
-      "opening_balance": "50000.00",
-      "current_balance": "100000.00",
-      "currency": "INR",
-      "account_number": "•••• •••• 9104",
-      "account_number_encrypted": "v1:43257abc26cd92d60a20c56b:d2842f6f66c0604667df7d871068f811:936b6fc8d57fcecbfa7fc8ed",
-      "account_number_masked": "•••• •••• 9104",
-      "country": "India",
-      "ifsc_code": "HDFC0000060",
-      "ifsc_code_encrypted": "v1:51a7a485d2f8193c5fe0eda1:ab7b00e8b765a2a32e8c939fef2b8605:aaa0cb296acf1934c8e4fb",
-      "branch_name": "Mumbai Fort Branch",
-      "institution": "HDFC Bank",
-      "is_reconciled": true,
-      "last_reconciled_at": "2026-10-23T11:42:53.612Z",
-      "is_linked": true,
-      "linked_provider": "HDFC Bank Direct Sync",
-      "last_synced_at": "2026-10-23T11:42:53.612Z",
-      "sync_status": "SYNCED",
-      "created_at": "2026-10-23T11:42:46.966Z",
-      "updated_at": "2026-10-23T11:42:53.612Z",
-      "security_seal": "b4701728e4a53090"
-    },
-    {
-      "id": "9d71b5e6-de6f-462e-b31e-19b69b6da4b5",
+      "token": "pp_a47b1b5e3f14472e80551eb41e36da85",
       "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
-      "name": "State Bank of India (Savings)",
-      "account_type": "SAVINGS",
-      "opening_balance": "50000.00",
-      "current_balance": "47500.00",
-      "currency": "INR",
-      "account_number": "•••• •••• 9104",
-      "account_number_encrypted": "v1:9d59c0dbc47bb6f38569d361:ba9b1ae922b03db3f67df0e03115d158:22751524b503513aa4e6c573",
-      "account_number_masked": "•••• •••• 9104",
-      "country": "IN",
-      "ifsc_code": "SBIN0000300",
-      "ifsc_code_encrypted": "v1:d3bf4ecd979d70be76e861a0:2dc7a9deaddf828d485ab372f98ab3c9:e76d9ddb487c4a030bcedc",
-      "branch_name": "Mumbai Fort Main (Horniman Circle)",
-      "institution": "State Bank of India",
-      "is_reconciled": true,
-      "last_reconciled_at": "2026-10-26T08:20:51.655Z",
-      "is_linked": true,
-      "linked_provider": "State Bank of India Direct Sync",
-      "last_synced_at": "2026-10-26T08:20:51.655Z",
-      "sync_status": "SYNCED",
-      "created_at": "2026-10-26T08:19:50.608Z",
-      "updated_at": "2026-10-26T14:26:55.199Z",
-      "upi_vpa": "divyaam@oksbi",
-      "upi_pin": "1234",
-      "is_primary_receiving": true,
-      "security_seal": "ae719f4f4e6395fc"
+      "client_type": "WEB",
+      "created_at": "2026-10-30T13:13:21.028Z",
+      "expires_at": "2026-11-06T13:13:21.028Z"
+    },
+    {
+      "token": "pp_8de060645e504fb5b14c60f73544a131",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-10-30T13:13:34.031Z",
+      "expires_at": "2026-11-06T13:13:34.031Z"
+    },
+    {
+      "token": "pp_722f42037a674bdbb772e0b67b3bc0bc",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-10-30T13:13:40.649Z",
+      "expires_at": "2026-11-06T13:13:40.649Z"
+    },
+    {
+      "token": "pp_e68574615ffa4ca2ae3f2e6ca6f0c981",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-11-01T12:55:42.821Z",
+      "expires_at": "2026-11-08T12:55:42.821Z"
+    },
+    {
+      "token": "pp_4eb8a88fa6854ffe8388c3fabb31aa84",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-11-01T12:55:54.713Z",
+      "expires_at": "2026-11-08T12:55:54.713Z"
+    },
+    {
+      "token": "pp_24f1bc2e65ee47acb7ea25be3ea56d61",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-11-01T13:55:16.099Z",
+      "expires_at": "2026-11-08T13:55:16.099Z"
+    },
+    {
+      "token": "pp_0484d852bb9e4afb85311a802c67ff36",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-11-01T13:55:29.387Z",
+      "expires_at": "2026-11-08T13:55:29.387Z"
     }
   ],
+  "accounts": [],
   "categories": [
     {
       "id": "cat-inc-1",
@@ -644,198 +604,7 @@
       "is_default": true
     }
   ],
-  "transactions": [
-    {
-      "id": "19ccfb4b-f896-4e1f-8ad9-c65789131760",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "account_id": "04782644-d7e5-47a6-be08-8e8776638798",
-      "to_account_id": null,
-      "category_id": null,
-      "type": "INCOME",
-      "amount": "4500.00",
-      "transaction_date": "2026-10-22",
-      "notes": "Monthly Salary",
-      "payee": "Global Tech",
-      "is_reconciled": false,
-      "created_at": "2026-10-22T13:56:19.178Z",
-      "updated_at": "2026-10-22T13:56:19.178Z"
-    },
-    {
-      "id": "85e610c0-464b-466b-8fa9-25731eb7fb25",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "account_id": "04782644-d7e5-47a6-be08-8e8776638798",
-      "to_account_id": null,
-      "category_id": null,
-      "type": "EXPENSE",
-      "amount": "1200.00",
-      "transaction_date": "2026-10-22",
-      "notes": "Housing (Need)",
-      "payee": "Apartment Rent",
-      "is_reconciled": false,
-      "created_at": "2026-10-22T13:56:19.191Z",
-      "updated_at": "2026-10-22T13:56:19.191Z"
-    },
-    {
-      "id": "16f59567-7f2e-4062-b6a8-4762dcde353d",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "account_id": "04782644-d7e5-47a6-be08-8e8776638798",
-      "to_account_id": "e9b2c156-eaba-47d5-b058-18bd3479bd6b",
-      "category_id": null,
-      "type": "TRANSFER",
-      "amount": "1500.00",
-      "transaction_date": "2026-10-22",
-      "notes": "Transfer to Emergency Fund",
-      "payee": "",
-      "is_reconciled": false,
-      "created_at": "2026-10-22T13:56:19.208Z",
-      "updated_at": "2026-10-22T13:56:19.208Z"
-    },
-    {
-      "id": "f45d8dc5-028e-4867-8885-2208bbd8755a",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "account_id": "48e7965c-dce5-453b-a9ef-795d6b057474",
-      "type": "EXPENSE",
-      "amount": "850.00",
-      "transaction_date": "2026-10-22",
-      "notes": "Dinner order via Google Pay UPI",
-      "payee": "Swiggy Food Delivery / QR",
-      "is_reconciled": true,
-      "created_at": "2026-10-22T14:24:20.739Z",
-      "updated_at": "2026-10-22T14:24:20.739Z"
-    },
-    {
-      "id": "fdbb5686-5510-4e9c-98e3-9b6f8be54795",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "account_id": "e9b2c156-eaba-47d5-b058-18bd3479bd6b",
-      "type": "INCOME",
-      "amount": "18.96",
-      "transaction_date": "2026-10-22",
-      "notes": "Auto-credited Savings Interest (3.5% p.a. for 1 month)",
-      "payee": "Marcus Interest Credit",
-      "is_reconciled": true,
-      "created_at": "2026-10-22T14:24:26.338Z",
-      "updated_at": "2026-10-22T14:24:26.338Z"
-    },
-    {
-      "id": "9f5ce0ed-70ab-4445-8d87-75aa97e15e71",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "account_id": "48e7965c-dce5-453b-a9ef-795d6b057474",
-      "type": "INCOME",
-      "amount": "128.77",
-      "transaction_date": "2026-10-22",
-      "notes": "Auto-credited Savings Interest (3.5% p.a. for 1 month)",
-      "payee": "State Bank of India Interest Credit",
-      "is_reconciled": true,
-      "created_at": "2026-10-22T14:24:26.338Z",
-      "updated_at": "2026-10-22T14:24:26.338Z"
-    },
-    {
-      "id": "607e1ac2-ea57-420f-b84c-4f73a5d96068",
-      "user_id": "0b13aecf-3a0d-402d-a510-138f087fc98e",
-      "account_id": "f9fb9e4a-900a-46dc-b0c5-e6b6013e1f1e",
-      "type": "INCOME",
-      "amount": "50000.00",
-      "transaction_date": "2026-10-23",
-      "payee": "HDFC Bank Opening Balance Sync",
-      "notes": "Initial verified balance for account ending in 9104 (HDFC0000060)",
-      "is_reconciled": true,
-      "created_at": "2026-10-23T11:42:46.966Z",
-      "updated_at": "2026-10-23T11:42:46.966Z"
-    },
-    {
-      "id": "2f1e884d-c7fc-471c-bf13-0f105036c163",
-      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
-      "account_id": "9d71b5e6-de6f-462e-b31e-19b69b6da4b5",
-      "type": "INCOME",
-      "amount": "50000.00",
-      "transaction_date": "2026-10-26",
-      "payee": "State Bank of India Opening Balance Sync",
-      "notes": "Initial verified balance for account ending in 9104 (SBIN0000300)",
-      "is_reconciled": true,
-      "created_at": "2026-10-26T08:19:50.608Z",
-      "updated_at": "2026-10-26T08:19:50.608Z"
-    },
-    {
-      "id": "0c8b7f2c-d8cc-4bcc-81e8-897f9109c897",
-      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
-      "account_id": "9d71b5e6-de6f-462e-b31e-19b69b6da4b5",
-      "type": "EXPENSE",
-      "category_id": "cat-exp-6",
-      "classification": "WANT",
-      "payment_method": "UPI_QR",
-      "payee_identifier": "starbucks@paytm",
-      "amount": "1500.00",
-      "transaction_date": "2026-10-26",
-      "payee": "Starbucks Coffee",
-      "notes": "Coffee & Meeting • Paid from State Bank of India (Savings) via UPI (WANT) [NPCI RRN: 299608897653]",
-      "is_reconciled": true,
-      "npci_rrn": "299608897653",
-      "cbs_pinnacle_ref": "PINN-CBS-20261026-442A21",
-      "bank_switch_auth": "SW-AUTH-342008",
-      "transferree_legal_name": "Tata Starbucks Private Limited",
-      "transferree_vpa": "starbucks@paytm",
-      "transfer_fee": "0.00",
-      "transfer_fee_gst": "0.00",
-      "switch_route": "State Bank of India Switch ➔ Pinnacle CBS Host ➔ NPCI Central Switch ➔ Paytm Payments Bank Switch",
-      "legal_compliance_seal": "4CB1E374C2F64F454D7870BF7138C0C6",
-      "created_at": "2026-10-26T08:19:56.940Z",
-      "updated_at": "2026-10-26T08:19:56.940Z"
-    },
-    {
-      "id": "f9ca8866-4f07-4629-affa-fe8ee83ac78c",
-      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
-      "account_id": "9d71b5e6-de6f-462e-b31e-19b69b6da4b5",
-      "to_account_id": null,
-      "type": "EXPENSE",
-      "category_id": "cat-exp-6",
-      "classification": "WANT",
-      "payment_method": "UPI_CONTACT",
-      "payee_identifier": "rohan@okhdfcbank",
-      "amount": "500.00",
-      "transaction_date": "2026-10-26",
-      "payee": "Rohan Sharma",
-      "notes": "Lunch Share • Paid from State Bank of India (Savings) via UPI (WANT) [NPCI RRN: 299608349504]",
-      "is_reconciled": true,
-      "npci_rrn": "299608349504",
-      "cbs_pinnacle_ref": "PINN-CBS-20261026-1AF48F",
-      "bank_switch_auth": "SW-AUTH-296616",
-      "transferree_legal_name": "Rohan Sharma",
-      "transferree_vpa": "rohan@okhdfcbank",
-      "transfer_fee": "0.00",
-      "transfer_fee_gst": "0.00",
-      "switch_route": "State Bank of India Switch ➔ Pinnacle CBS Host ➔ NPCI Central Switch ➔ HDFC Bank Switch",
-      "legal_compliance_seal": "748D8F123A872513340D943074B5E62C",
-      "created_at": "2026-10-26T08:21:01.104Z",
-      "updated_at": "2026-10-26T08:21:01.104Z"
-    },
-    {
-      "id": "4e496351-2c15-4a44-b7ae-7c896273d4d1",
-      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
-      "account_id": "9d71b5e6-de6f-462e-b31e-19b69b6da4b5",
-      "to_account_id": null,
-      "type": "EXPENSE",
-      "category_id": "cat-exp-1",
-      "classification": "NEED",
-      "payment_method": "UPI_QR",
-      "payee_identifier": "bharatpetroleum@icici",
-      "amount": "500.00",
-      "transaction_date": "2026-10-26",
-      "payee": "Bharat Petroleum Fuel Station",
-      "notes": "Petrol Refuel • Paid from State Bank of India (Savings) via UPI (NEED) [NPCI RRN: 299614981444]",
-      "is_reconciled": true,
-      "npci_rrn": "299614981444",
-      "cbs_pinnacle_ref": "PINN-CBS-20261026-1F1EC3",
-      "bank_switch_auth": "SW-AUTH-491604",
-      "transferree_legal_name": "Bharatpetroleum",
-      "transferree_vpa": "bharatpetroleum@icici",
-      "transfer_fee": "0.00",
-      "transfer_fee_gst": "0.00",
-      "switch_route": "State Bank of India Switch ➔ Pinnacle CBS Host ➔ NPCI Central Switch ➔ ICICI Bank Switch",
-      "legal_compliance_seal": "AD665A576F664C79B9A1C040A8984A28",
-      "created_at": "2026-10-26T14:26:55.198Z",
-      "updated_at": "2026-10-26T14:26:55.198Z"
-    }
-  ],
+  "transactions": [],
   "monthly_budgets": [
     {
       "id": "9acc4e75-1cc9-489e-8364-ff95ba67a83c",
@@ -852,68 +621,9 @@
   "savings_goals": [],
   "goal_contributions": [],
   "bills_subscriptions": [],
-  "investments": [
-    {
-      "id": "dfae1ffb-c17a-48ec-bd16-525ced111841",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "investment_type": "MUTUAL_FUND_SIP",
-      "name": "Zerodha Coin Portfolio (1048)",
-      "invested_amount": "50000.00",
-      "current_value": "50548.94",
-      "annual_rate_percent": "14.0",
-      "start_date": "2026-10-22",
-      "is_linked": true,
-      "linked_provider": "Zerodha Coin",
-      "auto_growth_enabled": true,
-      "notes": "Auto-updating investment portfolio linked via Zerodha Coin",
-      "created_at": "2026-10-22T14:24:14.694Z",
-      "updated_at": "2026-10-22T14:24:26.338Z"
-    }
-  ],
+  "investments": [],
   "assets_liabilities": [],
-  "linked_providers": [
-    {
-      "id": "28859c7e-170a-46bf-99b1-79c8aae23a55",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "item_type": "BANK",
-      "provider_name": "State Bank of India",
-      "identifier": "A/C •••• 8291 (IFSC: SBIN0001234)",
-      "linked_account_id": "48e7965c-dce5-453b-a9ef-795d6b057474",
-      "status": "ACTIVE",
-      "auto_growth_enabled": true,
-      "growth_rate_percent": "3.5",
-      "last_synced_at": "2026-10-22T14:24:26.338Z",
-      "created_at": "2026-10-22T14:23:57.853Z",
-      "updated_at": "2026-10-22T14:24:26.338Z"
-    },
-    {
-      "id": "c1863921-e85e-4857-84e6-7397d4c9d6bd",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "item_type": "UPI",
-      "provider_name": "Google Pay (divyaam@oksbi)",
-      "identifier": "divyaam@oksbi",
-      "linked_account_id": "48e7965c-dce5-453b-a9ef-795d6b057474",
-      "status": "ACTIVE",
-      "auto_growth_enabled": false,
-      "last_synced_at": "2026-10-22T14:24:26.338Z",
-      "created_at": "2026-10-22T14:24:07.571Z",
-      "updated_at": "2026-10-22T14:24:26.338Z"
-    },
-    {
-      "id": "039c6eb0-2568-402a-bf55-f19f7e453f64",
-      "user_id": "5a7c35ba-a070-4abf-9272-358405e02ba1",
-      "item_type": "INVESTMENT",
-      "provider_name": "Zerodha Coin",
-      "identifier": "Folio / Demat: 1048291048",
-      "linked_investment_id": "dfae1ffb-c17a-48ec-bd16-525ced111841",
-      "status": "ACTIVE",
-      "auto_growth_enabled": true,
-      "growth_rate_percent": "14.0",
-      "last_synced_at": "2026-10-22T14:24:26.338Z",
-      "created_at": "2026-10-22T14:24:14.694Z",
-      "updated_at": "2026-10-22T14:24:26.338Z"
-    }
-  ],
+  "linked_providers": [],
   "sync_audit_logs": [
     {
       "id": "5a930e70-0f21-4d08-8966-3507238a484d",
@@ -1258,6 +968,70 @@
       "action": "UPI_SWITCH_PAYMENT_SUCCESS",
       "details": "Cleared ₹500.00 to Bharatpetroleum via Pinnacle CBS & NPCI Switch. RRN: 299614981444, CBS Ref: PINN-CBS-20261026-1F1EC3, Fee: ₹0.00",
       "timestamp": "2026-10-26T14:26:55.198Z"
+    },
+    {
+      "id": "5ecbf1a0-013d-4dad-b013-6646d03e5c0e",
+      "user_id": "0490eaad-cfc4-44ea-b125-653e1922fae4",
+      "client_type": "WEB",
+      "action": "NPCI_PINNACLE_CBS_LINK",
+      "details": "Linked real bank account HDFC Bank (•••• •••• 9104) via simulated bridge. RRN: 300613758801",
+      "timestamp": "2026-10-27T13:40:43.257Z"
+    },
+    {
+      "id": "5482f377-d66b-4cb0-82f8-5598b0e40188",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "LOGIN",
+      "details": "User logged in successfully with database password",
+      "timestamp": "2026-10-30T13:13:21.028Z"
+    },
+    {
+      "id": "bc0ecd9e-719f-482e-abbe-33bf3f0c8994",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "LOGIN",
+      "details": "User logged in successfully with database password",
+      "timestamp": "2026-10-30T13:13:34.031Z"
+    },
+    {
+      "id": "f3ac6f65-f4dc-4a67-9f0a-75c9f7bfcd0a",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "LOGIN_GOOGLE",
+      "details": "User signed in with verified Google account: divyaam2008@gmail.com",
+      "timestamp": "2026-10-30T13:13:40.649Z"
+    },
+    {
+      "id": "4c67dcb6-1fd5-45d8-95b0-3f19f3af03af",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "LOGIN",
+      "details": "User logged in successfully with database password",
+      "timestamp": "2026-11-01T12:55:42.821Z"
+    },
+    {
+      "id": "600db72d-fbc6-4d01-8e5e-7988b8eee3cd",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "LOGIN",
+      "details": "User logged in successfully with database password",
+      "timestamp": "2026-11-01T12:55:54.713Z"
+    },
+    {
+      "id": "256863c2-1d15-46f8-833f-16b1cedfd9f9",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "LOGIN_GOOGLE",
+      "details": "User signed in with verified Google account: divyaam2008@gmail.com",
+      "timestamp": "2026-11-01T13:55:16.099Z"
+    },
+    {
+      "id": "d4e5885a-dd53-441c-8c9d-d875ff262d2a",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "OTP_VERIFIED",
+      "details": "User verified OTP for LOGIN",
+      "timestamp": "2026-11-01T13:55:29.387Z"
     }
   ]
 }

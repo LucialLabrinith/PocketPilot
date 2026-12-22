@@ -12,7 +12,9 @@ import {
   UpiPayRequest,
   PocketMoneyState,
   LegalTransferCertificate,
-  SwitchStatusInfo
+  SwitchStatusInfo,
+  BankReference,
+  BankBridgeProbeResult
 } from '../types';
 
 const API_BASE = '/api';
@@ -23,17 +25,48 @@ function getAuthHeader(): Record<string, string> {
 }
 
 async function handleResponse<T>(res: Response): Promise<T> {
-  const data = await res.json();
+  const text = await res.text();
+  let data: any = null;
+
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch (_jsonErr) {
+    // Gracefully handle non-JSON responses (HTML error pages, 404, 502/503 proxies, or "The page could not be found")
+    let friendlyMessage = 'Unable to connect to PocketPilot server. Please try again.';
+    if (res.status === 404) {
+      friendlyMessage = 'The requested service endpoint was not found. Please refresh the page.';
+    } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+      friendlyMessage = 'PocketPilot server is currently initializing. Please try again in a moment.';
+    } else if (text && text.toLowerCase().includes('the page')) {
+      friendlyMessage = 'Server connection is initializing. Please tap Sign In again.';
+    } else if (text && text.length < 150 && !text.includes('<') && !text.includes('{')) {
+      friendlyMessage = text.trim();
+    }
+
+    const err: any = new Error(friendlyMessage);
+    err.status = res.status;
+    err.isNonJson = true;
+    err.rawResponse = text;
+    throw err;
+  }
+
   if (data.requiresVerification || data.canOtpLogin) {
     return data;
   }
+
   if (!res.ok || data.success === false) {
     const err: any = new Error(data.message || 'Request failed');
     err.devOtp = data.devOtp;
     err.requiresVerification = data.requiresVerification;
     err.canOtpLogin = data.canOtpLogin;
+    err.accountExists = data.accountExists;
+    err.isGoogleLinked = data.isGoogleLinked;
+    err.canGoogleSignIn = data.canGoogleSignIn;
+    err.accountNotFound = data.accountNotFound;
+    err.passwordMismatch = data.passwordMismatch;
     throw err;
   }
+
   return data;
 }
 
@@ -67,21 +100,49 @@ export const api = {
   },
 
   async login(payload: { email: string; password: string; clientType?: string }) {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    return handleResponse<{ success: boolean; message: string; data: any; devOtp?: string; requiresVerification?: boolean; emailDelivery?: any }>(res);
+    try {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return await handleResponse<{ success: boolean; message: string; data: any; devOtp?: string; requiresVerification?: boolean; emailDelivery?: any }>(res);
+    } catch (err: any) {
+      if (err.isNonJson || err.name === 'TypeError') {
+        // Retry once after brief delay if server was warming up or proxy encountered transient error
+        await new Promise(r => setTimeout(r, 400));
+        const retryRes = await fetch(`${API_BASE}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        return await handleResponse<{ success: boolean; message: string; data: any; devOtp?: string; requiresVerification?: boolean; emailDelivery?: any }>(retryRes);
+      }
+      throw err;
+    }
   },
 
   async googleLogin(payload: { credential?: string; email?: string; fullName?: string; googleId?: string; clientType?: string }) {
-    const res = await fetch(`${API_BASE}/auth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    return handleResponse<{ success: boolean; message: string; data: any }>(res);
+    try {
+      const res = await fetch(`${API_BASE}/auth/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return await handleResponse<{ success: boolean; message: string; data: any }>(res);
+    } catch (err: any) {
+      if (err.isNonJson || err.name === 'TypeError') {
+        // Retry once after brief delay if server was warming up or proxy encountered transient error
+        await new Promise(r => setTimeout(r, 400));
+        const retryRes = await fetch(`${API_BASE}/auth/google`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        return await handleResponse<{ success: boolean; message: string; data: any }>(retryRes);
+      }
+      throw err;
+    }
   },
 
   async getSmtpStatus() {
@@ -741,5 +802,53 @@ export const api = {
   async searchBankingCatalog(query: string, country = 'IN') {
     const res = await fetch(`${API_BASE}/banking/search?q=${encodeURIComponent(query)}&country=${encodeURIComponent(country)}`);
     return handleResponse<{ success: boolean; data: any[] }>(res);
+  },
+
+  // -------------------------------------------------------------------------
+  // SIMULATED SECURE API BRIDGE (NPCI & PINNACLE CBS)
+  // -------------------------------------------------------------------------
+
+  async verifyAndLinkBankBridge(payload: {
+    bankName: string;
+    accountNumber: string;
+    ifscCode: string;
+    branchName?: string;
+    accountHolder?: string;
+    accountType?: 'SAVINGS' | 'CHECKING';
+    balance?: string;
+    upiVpa?: string;
+    upiPin?: string;
+  }) {
+    const res = await fetch(`${API_BASE}/bank-bridge/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<{ success: boolean; message: string; data: BankReference; account: Account }>(res);
+  },
+
+  async getBankBridgeReferences() {
+    const res = await fetch(`${API_BASE}/bank-bridge/references`, {
+      headers: { ...getAuthHeader() },
+    });
+    return handleResponse<{ success: boolean; data: BankReference[] }>(res);
+  },
+
+  async probeBankBridgeBalance(accountId: string) {
+    const res = await fetch(`${API_BASE}/bank-bridge/probe-balance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ accountId }),
+    });
+    return handleResponse<{ success: boolean; message: string; data: BankBridgeProbeResult }>(res);
+  },
+
+  async deleteBankBridgeReference(id: string) {
+    const res = await fetch(`${API_BASE}/bank-bridge/references/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { ...getAuthHeader() },
+    });
+    return handleResponse<{ success: boolean; message: string }>(res);
   }
 };
+

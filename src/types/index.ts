@@ -322,3 +322,46 @@ export interface SyncAuditLog {
   details: string;
   timestamp: string;
 }
+
+export interface BankReference {
+  id: string;
+  user_id: string;
+  account_id: string;
+  bank_name: string;
+  account_holder: string;
+  masked_account_number: string;
+  encrypted_account_payload: string;
+  ifsc_code: string;
+  branch_name?: string;
+  account_type: 'SAVINGS' | 'CHECKING';
+  current_balance: string;
+  currency: string;
+  upi_vpa?: string;
+  verification_status: 'ACTIVE' | 'PENDING_VERIFICATION' | 'REVOKED';
+  npci_rrn: string;
+  pinnacle_cbs_ref: string;
+  switch_auth_code: string;
+  security_seal: string;
+  is_primary: boolean;
+  last_probed_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BankBridgeProbeResult {
+  success: boolean;
+  reference_id: string;
+  bank_name: string;
+  account_number_masked: string;
+  account_holder: string;
+  cbs_host_status: 'ONLINE' | 'STANDBY';
+  clearing_network: 'NPCI_IMPS_UPI_2_0';
+  pinnacle_cbs_ref: string;
+  npci_rrn: string;
+  switch_auth_code: string;
+  probe_timestamp: string;
+  cbs_account_balance: string;
+  currency: string;
+  ledger_status: 'SYNCHRONIZED';
+  iso_20022_trace: string;
+}

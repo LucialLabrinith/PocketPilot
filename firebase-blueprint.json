@@ -50,6 +50,31 @@
         "updated_at": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "user_id", "account_id", "type", "amount", "transaction_date", "created_at", "updated_at"]
+    },
+    "bank_reference": {
+      "title": "BankReference",
+      "description": "Encrypted bank reference linked via simulated NPCI and Pinnacle CBS bridge",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "account_id": { "type": "string" },
+        "bank_name": { "type": "string" },
+        "account_holder": { "type": "string" },
+        "masked_account_number": { "type": "string" },
+        "encrypted_account_payload": { "type": "string" },
+        "ifsc_code": { "type": "string" },
+        "branch_name": { "type": "string" },
+        "upi_vpa": { "type": "string" },
+        "verification_status": { "type": "string", "enum": ["ACTIVE", "PENDING_VERIFICATION", "REVOKED"] },
+        "npci_rrn": { "type": "string" },
+        "pinnacle_cbs_ref": { "type": "string" },
+        "switch_auth_code": { "type": "string" },
+        "security_seal": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "user_id", "bank_name", "masked_account_number", "encrypted_account_payload", "ifsc_code", "verification_status", "created_at", "updated_at"]
     }
   },
   "firestore": {
@@ -64,6 +89,10 @@
     "/users/{userId}/transactions/{transactionId}": {
       "schema": "transaction",
       "description": "Subcollection of transactions belonging to the user"
+    },
+    "/users/{userId}/bank_references/{referenceId}": {
+      "schema": "bank_reference",
+      "description": "Subcollection of encrypted real bank references linked via NPCI and Pinnacle bridge"
     }
   }
 }

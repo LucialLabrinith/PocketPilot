@@ -24,6 +24,10 @@ service cloud.firestore {
       match /transactions/{transactionId} {
         allow read, write: if isValidId(userId) && isOwner(userId) && isValidId(transactionId);
       }
+
+      match /bank_references/{referenceId} {
+        allow read, write: if isValidId(userId) && isOwner(userId) && isValidId(referenceId);
+      }
     }
   }
 }
