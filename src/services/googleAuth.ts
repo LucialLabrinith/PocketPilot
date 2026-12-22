@@ -1,4 +1,4 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
+import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
   signInWithPopup,
@@ -31,16 +31,21 @@ try {
 
 export const auth = authInstance;
 
-export const SCOPES = [
+// Minimal scopes required for reliable Google Sign-In (keeps login from being blocked by sensitive scope consent)
+export const SIGN_IN_SCOPES = [
   'https://www.googleapis.com/auth/userinfo.profile',
   'https://www.googleapis.com/auth/userinfo.email',
+];
+
+export const SCOPES = [
+  ...SIGN_IN_SCOPES,
   'https://www.googleapis.com/auth/gmail.send',
 ];
 
 let provider: GoogleAuthProvider | null = null;
 try {
   provider = new GoogleAuthProvider();
-  SCOPES.forEach(scope => provider?.addScope(scope));
+  SIGN_IN_SCOPES.forEach(scope => provider?.addScope(scope));
   provider.setCustomParameters({
     prompt: 'select_account'
   });
@@ -77,12 +82,22 @@ export const initAuth = (
   });
 };
 
+async function waitForGisOAuth(timeoutMs = 3500): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (window.google?.accounts?.oauth2) return true;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  return Boolean(window.google?.accounts?.oauth2);
+}
+
 /**
  * Sign in using Google Identity Services (GIS) OAuth 2.0 token client.
- * Connects directly to Google OAuth using the client_id with no Firebase dependency.
+ * Connects directly to Google OAuth using the client_id with no Firebase popup handler dependency.
  */
 const signInWithGoogleIdentityServices = async (): Promise<{
   user: any;
+  idToken?: string;
   accessToken: string;
   email: string;
   fullName: string;
@@ -93,14 +108,15 @@ const signInWithGoogleIdentityServices = async (): Promise<{
     throw new Error('Google OAuth Client ID is not configured.');
   }
 
-  return new Promise((resolve, reject) => {
-    if (!window.google?.accounts?.oauth2) {
-      return reject(new Error('Google Identity Services library is still loading. Please try again.'));
-    }
+  const ready = await waitForGisOAuth();
+  if (!ready) {
+    throw new Error('Google Sign-In library failed to load. Please check your internet connection or try Email OTP Sign-In.');
+  }
 
+  return new Promise((resolve, reject) => {
     const tokenClient = window.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
-      scope: SCOPES.join(' '),
+      scope: SIGN_IN_SCOPES.join(' '),
       prompt: 'select_account',
       callback: async (tokenResponse: any) => {
         if (tokenResponse.error) {
@@ -113,7 +129,6 @@ const signInWithGoogleIdentityServices = async (): Promise<{
         }
 
         try {
-          // Fetch authenticated Google profile info
           const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
             headers: { Authorization: `Bearer ${accessToken}` },
           });
@@ -142,7 +157,11 @@ const signInWithGoogleIdentityServices = async (): Promise<{
         }
       },
       error_callback: (err: any) => {
-        reject(new Error(err?.message || 'Google OAuth prompt was closed.'));
+        if (err?.type === 'popup_failed_to_open') {
+          reject(new Error('Google sign-in popup was blocked by your browser. Please allow popups for this site or use Email OTP Sign-In.'));
+          return;
+        }
+        reject(new Error(err?.message || 'Google sign-in window was closed before completing authentication.'));
       }
     });
 
@@ -150,12 +169,24 @@ const signInWithGoogleIdentityServices = async (): Promise<{
   });
 };
 
+const FIREBASE_FALLBACK_ERROR_CODES = new Set([
+  'auth/invalid-api-key',
+  'auth/api-key-not-valid',
+  'auth/configuration-not-found',
+  'auth/operation-not-allowed',
+  'auth/unauthorized-domain',
+  'auth/internal-error',
+  'auth/web-storage-unsupported',
+  'auth/missing-initial-state',
+]);
+
 /**
  * Executes real Google Sign-In with Popup using Firebase Auth or Google Identity Services.
  * Connects directly to the user's authentic Google account with no fake bypass.
  */
 export const googleSignIn = async (): Promise<{
   user: any;
+  idToken?: string;
   accessToken?: string;
   email: string;
   fullName: string;
@@ -164,48 +195,45 @@ export const googleSignIn = async (): Promise<{
   try {
     isSigningIn = true;
 
-    // Prefer Firebase Auth popup if auth & provider are initialized
     if (auth && provider) {
       try {
         const result = await signInWithPopup(auth, provider);
         const credential = GoogleAuthProvider.credentialFromResult(result);
         cachedAccessToken = credential?.accessToken || null;
+        const idToken = await result.user.getIdToken();
 
-        const email = result.user.email || '';
+        const email = result.user.email || result.user.providerData?.[0]?.email || '';
         const fullName = result.user.displayName || email.split('@')[0];
         const photoURL = result.user.photoURL || undefined;
 
         return {
           user: result.user,
+          idToken,
           accessToken: cachedAccessToken || undefined,
           email,
           fullName,
           photoURL,
         };
       } catch (fbErr: any) {
-        // If Firebase Auth throws invalid-api-key or service error, seamlessly fall back to Google Identity Services
-        if (
-          fbErr.code === 'auth/invalid-api-key' ||
-          fbErr.code === 'auth/api-key-not-valid' ||
-          fbErr.code === 'auth/configuration-not-found'
-        ) {
-          console.warn('[GOOGLE AUTH] Firebase Auth API key error. Falling back to Google Identity Services OAuth:', fbErr.message);
+        const code = fbErr?.code || '';
+        if (FIREBASE_FALLBACK_ERROR_CODES.has(code)) {
+          console.warn(`[GOOGLE AUTH] Firebase Auth returned ${code}. Falling back to Google Identity Services OAuth.`);
           return await signInWithGoogleIdentityServices();
         }
 
-        // Standard user cancellations
-        if (fbErr.code === 'auth/popup-closed-by-user') {
+        if (code === 'auth/popup-closed-by-user') {
           throw new Error('Google sign-in popup was closed before completing authentication. Please try again.');
-        } else if (fbErr.code === 'auth/cancelled-popup-request') {
+        } else if (code === 'auth/cancelled-popup-request') {
           throw new Error('Another sign-in attempt was initiated. Please try again.');
-        } else if (fbErr.code === 'auth/popup-blocked') {
-          throw new Error('The Google sign-in popup was blocked by your browser. Please allow popups for this site.');
+        } else if (code === 'auth/popup-blocked') {
+          throw new Error('The Google sign-in popup was blocked by your browser. Please allow popups for this site or use Email OTP Sign-In.');
+        } else if (code === 'auth/network-request-failed') {
+          throw new Error('Network error while connecting to Google. Please check your connection and try again.');
         }
         throw fbErr;
       }
     }
 
-    // Direct Google Identity Services fallback
     return await signInWithGoogleIdentityServices();
   } finally {
     isSigningIn = false;

@@ -14,9 +14,10 @@ interface AuthContextType {
   theme: 'dark' | 'light';
   toggleTheme: () => void;
   login: (email: string, password: string, clientType?: string) => Promise<any>;
-  googleLogin: (payload: { credential?: string; email?: string; fullName?: string; googleId?: string; clientType?: string }) => Promise<any>;
+  googleLogin: (payload: { idToken?: string; accessToken?: string; credential?: string; clientType?: string }) => Promise<any>;
   register: (email: string, password: string, fullName: string, currency: string) => Promise<any>;
   verifyOtp: (email: string, otpCode: string, purpose?: string) => Promise<any>;
+  completeAuthSession: (data: any) => void;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -25,8 +26,13 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('pocketpilot_user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('pocketpilot_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      localStorage.removeItem('pocketpilot_user');
+      return null;
+    }
   });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('pocketpilot_token'));
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -71,12 +77,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(res.data);
             localStorage.setItem('pocketpilot_user', JSON.stringify(res.data));
           }
-        } catch {
-          // Token invalid or expired
-          localStorage.removeItem('pocketpilot_token');
-          localStorage.removeItem('pocketpilot_user');
-          setUser(null);
-          setToken(null);
+        } catch (err: any) {
+          // Only clear stored session when the server explicitly rejects the token (401)
+          if (err?.status === 401) {
+            localStorage.removeItem('pocketpilot_token');
+            localStorage.removeItem('pocketpilot_user');
+            setUser(null);
+            setToken(null);
+          }
         }
       }
       setIsLoading(false);
@@ -122,15 +130,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res;
   };
 
-  const googleLogin = async (payload: { credential?: string; email?: string; fullName?: string; googleId?: string; clientType?: string }) => {
-    const res = await api.googleLogin(payload);
-    if (res.data?.token) {
-      localStorage.setItem('pocketpilot_token', res.data.token);
-      localStorage.setItem('pocketpilot_user', JSON.stringify(res.data));
-      setToken(res.data.token);
-      setUser(res.data);
+  const completeAuthSession = (data: any) => {
+    if (data?.token) {
+      localStorage.setItem('pocketpilot_token', data.token);
+      localStorage.setItem('pocketpilot_user', JSON.stringify(data));
+      setToken(data.token);
+      setUser(data);
       setDevOtp(null);
       setPendingEmail(null);
+    }
+  };
+
+  const googleLogin = async (payload: { idToken?: string; accessToken?: string; credential?: string; clientType?: string }) => {
+    const res = await api.googleLogin(payload);
+    if (res.data?.token) {
+      completeAuthSession(res.data);
     }
     return res;
   };
@@ -179,6 +193,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         googleLogin,
         register,
         verifyOtp,
+        completeAuthSession,
         logout,
         refreshUser,
       }}

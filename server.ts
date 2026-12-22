@@ -1,7 +1,8 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
 import path from 'path';
-import { dbStore, hashPassword } from './server/db.ts';
+import { dbStore, hashPassword, verifyPassword, isLegacyPasswordHash } from './server/db.ts';
 import type { AccountRecord, TransactionRecord, CategoryRecord, InvestmentRecord } from './server/db.ts';
 import {
   sendOtpEmail,
@@ -71,6 +72,28 @@ function authenticate(req: Request, res: Response, next: NextFunction) {
   (req as any).user = user;
   (req as any).session = session;
   next();
+}
+
+function loadFirebaseAppletConfig(): { apiKey?: string; projectId?: string; oAuthClientId?: string } {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      return JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+    }
+  } catch (err) {
+    console.warn('[AUTH] Unable to read firebase-applet-config.json:', err);
+  }
+  return {};
+}
+
+function findUserByIdentifier(rawIdentifier: string) {
+  const identifier = rawIdentifier.trim().toLowerCase();
+  if (!identifier) return undefined;
+  return (
+    dbStore.db.users.find(u => (u.email || '').toLowerCase() === identifier) ||
+    dbStore.db.users.find(u => (u.email || '').toLowerCase().split('@')[0] === identifier) ||
+    dbStore.db.users.find(u => (u.full_name || '').toLowerCase() === identifier)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -177,7 +200,9 @@ app.post('/api/auth/send-otp', async (req, res) => {
 
     return res.json({
       success: true,
-      message: `Real-time OTP has been dispatched to ${cleanEmail}.`,
+      message: dispatch.smtpConfigured
+        ? `A 6-digit verification code has been emailed to ${cleanEmail}.`
+        : `Your 6-digit verification code for ${cleanEmail} is ready below (live SMTP is not configured yet).`,
       devOtp: otpCode,
       emailDelivery: {
         id: dispatch.id,
@@ -245,6 +270,8 @@ app.post('/api/auth/register', async (req, res) => {
       // Pending unverified user: update their credentials with submitted data
       user.password_hash = hashPassword(password);
       user.full_name = fullName.trim();
+      user.auth_provider = 'PASSWORD';
+      user.has_password = true;
       if (currency) user.currency = currency;
       user.updated_at = now;
     } else {
@@ -255,6 +282,8 @@ app.post('/api/auth/register', async (req, res) => {
         full_name: fullName.trim(),
         currency: currency || 'USD',
         is_verified: false,
+        auth_provider: 'PASSWORD',
+        has_password: true,
         created_at: now,
         updated_at: now,
       };
@@ -360,10 +389,12 @@ app.post('/api/auth/verify-otp', (req, res) => {
       user = {
         id: crypto.randomUUID(),
         email: cleanEmail,
-        password_hash: hashPassword('otp-auth-' + crypto.randomUUID().slice(0, 8)),
+        password_hash: hashPassword('otp-auth-' + crypto.randomUUID()),
         full_name: cleanEmail.split('@')[0],
         currency: 'USD',
         is_verified: true,
+        auth_provider: 'EMAIL_OTP',
+        has_password: false,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -421,14 +452,8 @@ app.post(['/api/auth/login', '/api/auth/login/', '/api/login', '/api/signin', '/
       return res.status(400).json({ success: false, message: 'Email or username and password are required.' });
     }
 
-    const identifier = email.trim().toLowerCase();
-    // Search strictly in database by email OR username (part before @) OR full name
-    const user = dbStore.db.users.find(u => {
-      const uEmail = (u.email || '').toLowerCase();
-      const uUsername = uEmail.split('@')[0];
-      const uFullName = (u.full_name || '').toLowerCase();
-      return uEmail === identifier || uUsername === identifier || uFullName === identifier;
-    });
+    // Prioritize exact email > username > full name match so shared display names never collide
+    const user = findUserByIdentifier(email);
 
     if (!user) {
       return res.status(401).json({
@@ -438,9 +463,9 @@ app.post(['/api/auth/login', '/api/auth/login/', '/api/login', '/api/signin', '/
       });
     }
 
-    const hash = hashPassword(password);
-    if (user.password_hash !== hash) {
-      const isGoogleLinked = Boolean(user.password_hash && user.password_hash.startsWith('google-auth-'));
+    if (!verifyPassword(password, user.password_hash)) {
+      const hasNoPassword = user.has_password === false;
+      const isGoogleLinked = hasNoPassword && user.auth_provider === 'GOOGLE';
       return res.status(401).json({
         success: false,
         passwordMismatch: true,
@@ -448,9 +473,18 @@ app.post(['/api/auth/login', '/api/auth/login/', '/api/login', '/api/signin', '/
         canGoogleSignIn: isGoogleLinked,
         googleEmail: user.email,
         message: isGoogleLinked
-          ? `This account was registered via Google Sign-In and has no password set yet. Please use 'Sign in with Google' or use 'Sign in with Email OTP'.`
+          ? `This account was created via Google Sign-In and has no password set yet. Please use 'Sign in with Google' or 'Email OTP Sign-In' (or reset password to set one).`
+          : hasNoPassword
+          ? `This account was created with Email OTP and has no password set yet. Please use 'Email OTP Sign-In' or 'Forgot Password?' to set a password.`
           : `Incorrect password for ${user.email}. Please enter your correct password, or sign in using Email OTP / Google.`
       });
+    }
+
+    // Seamlessly upgrade legacy SHA-256 hash to salted scrypt on successful login
+    if (isLegacyPasswordHash(user.password_hash)) {
+      user.password_hash = hashPassword(password);
+      if (user.has_password === undefined) user.has_password = true;
+      user.updated_at = new Date().toISOString();
     }
 
     if (!user.is_verified) {
@@ -530,30 +564,87 @@ app.post(['/api/auth/login', '/api/auth/login/', '/api/login', '/api/signin', '/
 
 app.post(['/api/auth/google', '/api/auth/google/', '/api/google', '/api/auth/google-login'], async (req, res) => {
   try {
-    const { credential, email, fullName, googleId, clientType = 'WEB' } = req.body;
-    let userEmail = email;
-    let userName = fullName;
-    let userSub = googleId;
+    const { idToken, accessToken, credential, clientType = 'WEB' } = req.body || {};
+    const fbCfg = loadFirebaseAppletConfig();
 
-    // If Google JWT credential was provided from Google Identity Services, decode its payload safely
-    if (credential && typeof credential === 'string') {
-      try {
-        const parts = credential.split('.');
-        if (parts.length === 3) {
-          const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'));
-          if (payload.email) {
-            userEmail = payload.email;
-            userName = payload.name || userName;
-            userSub = payload.sub || userSub;
-          }
-        }
-      } catch (decodeErr) {
-        console.warn('[GOOGLE AUTH] Failed to decode Google JWT credential token:', decodeErr);
+    let userEmail = '';
+    let userName = '';
+    let userSub = '';
+    let userAvatar = '';
+    let verified = false;
+
+    // 1. Verify Firebase Auth ID token via Google Identity Toolkit lookup
+    if (idToken && typeof idToken === 'string') {
+      if (!fbCfg.apiKey) {
+        return res.status(500).json({ success: false, message: 'Firebase authentication is not configured on the server.' });
       }
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbCfg.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+      if (!lookupRes.ok) {
+        return res.status(401).json({ success: false, message: 'Could not verify Google sign-in token with Firebase. Please try again.' });
+      }
+      const lookupData: any = await lookupRes.json();
+      const fbUser = lookupData?.users?.[0];
+      if (!fbUser?.email || !fbUser?.emailVerified) {
+        return res.status(401).json({ success: false, message: 'Google account email could not be verified.' });
+      }
+      userEmail = fbUser.email;
+      userName = fbUser.displayName || '';
+      userSub = fbUser.localId || '';
+      userAvatar = fbUser.photoUrl || '';
+      verified = true;
     }
 
-    if (!userEmail || !userEmail.includes('@')) {
-      return res.status(400).json({ success: false, message: 'A valid Google email address is required.' });
+    // 2. Verify Google Identity Services OAuth 2.0 access token via Google userinfo endpoint
+    if (!verified && accessToken && typeof accessToken === 'string') {
+      const uiRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!uiRes.ok) {
+        return res.status(401).json({ success: false, message: 'Google access token is invalid or expired. Please sign in again.' });
+      }
+      const uiData: any = await uiRes.json();
+      if (!uiData?.email || uiData.email_verified === false) {
+        return res.status(401).json({ success: false, message: 'Google account email could not be verified.' });
+      }
+      userEmail = uiData.email;
+      userName = uiData.name || '';
+      userSub = uiData.sub || '';
+      userAvatar = uiData.picture || '';
+      verified = true;
+    }
+
+    // 3. Verify Google Identity Services JWT credential via Google tokeninfo endpoint
+    if (!verified && credential && typeof credential === 'string') {
+      const tiRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+      if (!tiRes.ok) {
+        return res.status(401).json({ success: false, message: 'Google credential token could not be verified. Please try again.' });
+      }
+      const tiData: any = await tiRes.json();
+      if (fbCfg.oAuthClientId && tiData.aud && tiData.aud !== fbCfg.oAuthClientId) {
+        return res.status(401).json({ success: false, message: 'Google token audience mismatch.' });
+      }
+      if (!tiData?.email || tiData.email_verified !== 'true') {
+        return res.status(401).json({ success: false, message: 'Google account email is not verified.' });
+      }
+      userEmail = tiData.email;
+      userName = tiData.name || '';
+      userSub = tiData.sub || '';
+      userAvatar = tiData.picture || '';
+      verified = true;
+    }
+
+    if (!verified || !userEmail || !userEmail.includes('@')) {
+      return res.status(401).json({
+        success: false,
+        message: 'A verified Google sign-in token is required. Please click "Sign in with Google" to connect your account.'
+      });
     }
 
     const cleanEmail = userEmail.trim().toLowerCase();
@@ -561,7 +652,6 @@ app.post(['/api/auth/google', '/api/auth/google/', '/api/google', '/api/auth/goo
     const now = new Date().toISOString();
 
     if (!user) {
-      // Auto-create verified user profile linked to Google
       user = {
         id: crypto.randomUUID(),
         email: cleanEmail,
@@ -569,12 +659,16 @@ app.post(['/api/auth/google', '/api/auth/google/', '/api/google', '/api/auth/goo
         full_name: userName || cleanEmail.split('@')[0],
         currency: 'INR',
         is_verified: true,
+        google_avatar: userAvatar || undefined,
+        auth_provider: 'GOOGLE',
+        has_password: false,
         created_at: now,
         updated_at: now,
       };
       dbStore.db.users.push(user);
     } else {
       user.is_verified = true;
+      if (userAvatar) user.google_avatar = userAvatar;
       if (userName && (!user.full_name || user.full_name === user.email.split('@')[0])) {
         user.full_name = userName;
       }
@@ -602,7 +696,7 @@ app.post(['/api/auth/google', '/api/auth/google/', '/api/google', '/api/auth/goo
 
     dbStore.save();
 
-    console.log(`[GOOGLE AUTH SUCCESS] User ${cleanEmail} authenticated via Google Account`);
+    console.log(`[GOOGLE AUTH SUCCESS] User ${cleanEmail} authenticated via verified Google token`);
 
     return res.json({
       success: true,
@@ -635,13 +729,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     if (!email || !email.trim()) {
       return res.status(400).json({ success: false, message: 'Valid email or username is required.' });
     }
-    const identifier = email.trim().toLowerCase();
-    const user = dbStore.db.users.find(u => {
-      const uEmail = (u.email || '').toLowerCase();
-      const uUsername = uEmail.split('@')[0];
-      const uFullName = (u.full_name || '').toLowerCase();
-      return uEmail === identifier || uUsername === identifier || uFullName === identifier;
-    });
+    const user = findUserByIdentifier(email);
 
     if (!user) {
       return res.status(404).json({
@@ -696,13 +784,7 @@ app.post('/api/auth/reset-password', (req, res) => {
       return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
     }
 
-    const identifier = email.trim().toLowerCase();
-    const user = dbStore.db.users.find(u => {
-      const uEmail = (u.email || '').toLowerCase();
-      const uUsername = uEmail.split('@')[0];
-      const uFullName = (u.full_name || '').toLowerCase();
-      return uEmail === identifier || uUsername === identifier || uFullName === identifier;
-    });
+    const user = findUserByIdentifier(email);
 
     if (!user) {
       return res.status(404).json({ success: false, message: `No registered account found for "${email}".` });
@@ -731,6 +813,7 @@ app.post('/api/auth/reset-password', (req, res) => {
 
     pending.is_used = true;
     user.password_hash = hashPassword(newPassword);
+    user.has_password = true;
     user.is_verified = true;
     user.updated_at = new Date().toISOString();
 

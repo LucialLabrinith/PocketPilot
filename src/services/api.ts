@@ -56,6 +56,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
   if (!res.ok || data.success === false) {
     const err: any = new Error(data.message || 'Request failed');
+    err.status = res.status;
     err.devOtp = data.devOtp;
     err.requiresVerification = data.requiresVerification;
     err.canOtpLogin = data.canOtpLogin;
@@ -122,7 +123,7 @@ export const api = {
     }
   },
 
-  async googleLogin(payload: { credential?: string; email?: string; fullName?: string; googleId?: string; clientType?: string }) {
+  async googleLogin(payload: { idToken?: string; accessToken?: string; credential?: string; clientType?: string }) {
     try {
       const res = await fetch(`${API_BASE}/auth/google`, {
         method: 'POST',

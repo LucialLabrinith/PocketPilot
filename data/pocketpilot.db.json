@@ -28,7 +28,7 @@
       "currency": "INR",
       "is_verified": true,
       "created_at": "2026-10-22T15:10:03.919Z",
-      "updated_at": "2026-11-01T13:55:29.387Z"
+      "updated_at": "2026-12-22T07:14:45.761Z"
     },
     {
       "id": "0b13aecf-3a0d-402d-a510-138f087fc98e",
@@ -229,6 +229,18 @@
       "expires_at": "2026-11-01T14:05:29.377Z",
       "is_used": true,
       "created_at": "2026-11-01T13:55:29.377Z"
+    },
+    {
+      "id": "62bb4cfb-6b91-41c1-bc92-3a7d57368476",
+      "email": "divyaam2008@gmail.com",
+      "otp_code": "691411",
+      "purpose": "LOGIN",
+      "attempts": 0,
+      "resend_count": 0,
+      "last_sent_at": "2026-12-22T07:14:32.765Z",
+      "expires_at": "2026-12-22T07:24:32.765Z",
+      "is_used": true,
+      "created_at": "2026-12-22T07:14:32.765Z"
     }
   ],
   "sessions": [
@@ -434,6 +446,20 @@
       "client_type": "WEB",
       "created_at": "2026-11-01T13:55:29.387Z",
       "expires_at": "2026-11-08T13:55:29.387Z"
+    },
+    {
+      "token": "pp_dc538cc4fb16483ea47692975ca2bc87",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-12-22T07:13:51.704Z",
+      "expires_at": "2026-12-29T07:13:51.704Z"
+    },
+    {
+      "token": "pp_14b1d926dc3c4e1f9716f6f86322858c",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "created_at": "2026-12-22T07:14:45.761Z",
+      "expires_at": "2026-12-29T07:14:45.761Z"
     }
   ],
   "accounts": [],
@@ -616,6 +642,17 @@
       "savings_percentage": 20,
       "created_at": "2026-10-23T11:22:00.502Z",
       "updated_at": "2026-10-23T11:22:00.502Z"
+    },
+    {
+      "id": "c3ab5411-3264-41da-96d6-530367a90925",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "month_year": "2026-12",
+      "monthly_income_target": "3000.00",
+      "needs_percentage": 50,
+      "wants_percentage": 30,
+      "savings_percentage": 20,
+      "created_at": "2026-12-22T07:13:51.943Z",
+      "updated_at": "2026-12-22T07:13:51.943Z"
     }
   ],
   "savings_goals": [],
@@ -1032,6 +1069,22 @@
       "action": "OTP_VERIFIED",
       "details": "User verified OTP for LOGIN",
       "timestamp": "2026-11-01T13:55:29.387Z"
+    },
+    {
+      "id": "103387b0-b52c-4aad-8d53-5a48ed237d91",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "LOGIN_GOOGLE",
+      "details": "User signed in with verified Google account: divyaam2008@gmail.com",
+      "timestamp": "2026-12-22T07:13:51.704Z"
+    },
+    {
+      "id": "c6ad317f-d1e2-4123-bf95-675f2fc6ec7b",
+      "user_id": "a3be5014-b5bb-4ccc-b7a2-45923ee95d67",
+      "client_type": "WEB",
+      "action": "OTP_VERIFIED",
+      "details": "User verified OTP for LOGIN",
+      "timestamp": "2026-12-22T07:14:45.761Z"
     }
   ]
 }

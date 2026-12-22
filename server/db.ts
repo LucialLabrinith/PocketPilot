@@ -10,6 +10,8 @@ export interface UserRecord {
   currency: string;
   is_verified: boolean;
   google_avatar?: string;
+  auth_provider?: 'PASSWORD' | 'GOOGLE' | 'EMAIL_OTP';
+  has_password?: boolean;
   pocket_money_daily_limit?: string;
   pocket_money_source_account_id?: string;
   created_at: string;
@@ -480,5 +482,28 @@ class DatabaseStore {
 export const dbStore = new DatabaseStore();
 
 export function hashPassword(password: string): string {
-  return crypto.createHash('sha256').update('pocketpilot_salt_' + password).digest('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function isLegacyPasswordHash(storedHash: string): boolean {
+  return Boolean(storedHash && !storedHash.startsWith('scrypt:'));
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  if (!storedHash || !password) return false;
+  if (storedHash.startsWith('scrypt:')) {
+    const parts = storedHash.split(':');
+    if (parts.length !== 3) return false;
+    const [, salt, hexHash] = parts;
+    const expected = Buffer.from(hexHash, 'hex');
+    const actual = crypto.scryptSync(password, salt, expected.length);
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  }
+  // Backward compatibility for existing accounts hashed with legacy SHA-256
+  const legacyHash = crypto.createHash('sha256').update('pocketpilot_salt_' + password).digest('hex');
+  const expected = Buffer.from(storedHash, 'hex');
+  const actual = Buffer.from(legacyHash, 'hex');
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }

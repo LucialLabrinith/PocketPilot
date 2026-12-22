@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
@@ -35,8 +35,9 @@ declare global {
 }
 
 export const AuthPage: React.FC = () => {
-  const { login, googleLogin, register, verifyOtp, pendingEmail, setPendingEmail, devOtp, setDevOtp, theme, toggleTheme } = useAuth();
+  const { login, googleLogin, register, verifyOtp, completeAuthSession, pendingEmail, setPendingEmail, devOtp, setDevOtp, theme, toggleTheme } = useAuth();
   const { t, language, setLanguage } = useLanguage();
+  const errorRef = useRef<HTMLDivElement | null>(null);
 
   const [mode, setMode] = useState<AuthMode>('LOGIN');
   const [loginMethod, setLoginMethod] = useState<'OTP' | 'PASSWORD'>('OTP');
@@ -67,6 +68,12 @@ export const AuthPage: React.FC = () => {
     setSuccessMessage(null);
     setAccountExistsHelp(false);
   };
+
+  useEffect(() => {
+    if (errorMessage && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [errorMessage]);
 
   // Poll for real-time OTP dispatches from pocketpilot@gmail.com
   useEffect(() => {
@@ -131,21 +138,27 @@ export const AuthPage: React.FC = () => {
   const handleSendEmailOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     clearMessages();
-    const target = (email || identifier).trim().toLowerCase();
+    const target = email.trim().toLowerCase();
     if (!target || !target.includes('@')) {
       setErrorMessage('Please enter a valid email address to receive your sign-in verification code.');
       return;
     }
     setIsSubmitting(true);
+    setOtpCode('');
+    setLatestDispatchedEmail(null);
     try {
       const res = await api.sendOtp({ email: target, purpose: 'LOGIN' });
       if (res.devOtp) setDevOtp(res.devOtp);
       setPendingEmail(target);
       setOtpPurpose('LOGIN');
-      setSuccessMessage(`A 6-digit verification code has been dispatched from pocketpilot@gmail.com to ${target}. Please enter it to sign in.`);
+      setSuccessMessage(
+        res.emailDelivery?.smtpConfigured
+          ? `A 6-digit verification code has been emailed to ${target}. Please enter it below to sign in.`
+          : `Your 6-digit verification code for ${target} is ready below (live email delivery is not configured yet). Enter it to sign in.`
+      );
       setMode('VERIFY_OTP');
     } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to dispatch verification code. Please try again.');
+      setErrorMessage(err.message || 'Failed to generate verification code. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -221,15 +234,17 @@ export const AuthPage: React.FC = () => {
     setIsGoogleConnecting(true);
     try {
       const res = await firebaseGoogleSignIn();
-      if (res && res.email) {
+      if (res && (res.idToken || res.accessToken)) {
         if (res.accessToken) {
           setCachedAccessToken(res.accessToken);
         }
         await googleLogin({
-          email: res.email,
-          fullName: res.fullName,
-          googleId: res.user?.uid || '',
+          idToken: res.idToken,
+          accessToken: res.accessToken,
+          clientType: 'WEB',
         });
+      } else {
+        throw new Error('Could not obtain a verified Google sign-in token. Please try again.');
       }
     } catch (popupErr: any) {
       console.error('[GOOGLE AUTH ERROR]', popupErr);
@@ -246,16 +261,11 @@ export const AuthPage: React.FC = () => {
     clearMessages();
     setIsSubmitting(true);
     try {
-      const targetEmail = pendingEmail || email || identifier;
+      const targetEmail = (pendingEmail || email || identifier).trim().toLowerCase();
       const purpose = mode === 'RESET_PASSWORD' ? 'PASSWORD_RESET' : otpPurpose;
       await verifyOtp(targetEmail, otpCode, purpose);
     } catch (err: any) {
-      try {
-        const targetEmail = pendingEmail || email || identifier;
-        await verifyOtp(targetEmail, otpCode, otpPurpose === 'LOGIN' ? 'REGISTRATION' : 'LOGIN');
-      } catch (innerErr: any) {
-        setErrorMessage(innerErr.message || err.message || 'Verification failed. Please check the code.');
-      }
+      setErrorMessage(err.message || 'Verification failed. Please check the code.');
     } finally {
       setIsSubmitting(false);
     }
@@ -303,9 +313,7 @@ export const AuthPage: React.FC = () => {
       });
 
       if ((res as any).data?.token) {
-        localStorage.setItem('pocketpilot_token', (res as any).data.token);
-        localStorage.setItem('pocketpilot_user', JSON.stringify((res as any).data));
-        window.location.reload();
+        completeAuthSession((res as any).data);
         return;
       }
 
@@ -326,11 +334,16 @@ export const AuthPage: React.FC = () => {
     if (resendCooldown > 0) return;
     clearMessages();
     try {
-      const targetEmail = pendingEmail || email || identifier;
-      const purpose = mode === 'RESET_PASSWORD' ? 'PASSWORD_RESET' : 'REGISTRATION';
+      const targetEmail = (pendingEmail || email || identifier).trim().toLowerCase();
+      const purpose = mode === 'RESET_PASSWORD' ? 'PASSWORD_RESET' : otpPurpose;
       const res = await api.sendOtp({ email: targetEmail, purpose });
       if (res.devOtp) setDevOtp(res.devOtp);
-      setSuccessMessage(`A fresh real-time verification code has been dispatched from pocketpilot@gmail.com to ${targetEmail}.`);
+      setOtpCode('');
+      setSuccessMessage(
+        res.emailDelivery?.smtpConfigured
+          ? `A fresh 6-digit verification code has been emailed to ${targetEmail}.`
+          : `A fresh 6-digit verification code for ${targetEmail} is ready below.`
+      );
       setResendCooldown(30);
       const timer = setInterval(() => {
         setResendCooldown(prev => {
@@ -426,7 +439,7 @@ export const AuthPage: React.FC = () => {
 
           {/* Error Message */}
           {errorMessage && (
-            <div className="mb-5 rounded-2xl border border-red-500/30 bg-red-50 dark:bg-red-950/40 p-4 text-xs text-red-700 dark:text-red-300 flex flex-col gap-2 animate-in fade-in">
+            <div ref={errorRef} className="mb-5 rounded-2xl border border-red-500/30 bg-red-50 dark:bg-red-950/40 p-4 text-xs text-red-700 dark:text-red-300 flex flex-col gap-2 animate-in fade-in">
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="h-4 w-4 shrink-0 text-red-500 dark:text-red-400 mt-0.5" />
                 <span className="leading-relaxed font-medium">{errorMessage}</span>
@@ -526,7 +539,13 @@ export const AuthPage: React.FC = () => {
               <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold">
                 <button
                   type="button"
-                  onClick={() => { clearMessages(); setLoginMethod('OTP'); }}
+                  onClick={() => {
+                    clearMessages();
+                    if (!email && identifier.includes('@')) {
+                      setEmail(identifier);
+                    }
+                    setLoginMethod('OTP');
+                  }}
                   className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     loginMethod === 'OTP'
                       ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs'
@@ -538,7 +557,13 @@ export const AuthPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { clearMessages(); setLoginMethod('PASSWORD'); }}
+                  onClick={() => {
+                    clearMessages();
+                    if (!identifier && email) {
+                      setIdentifier(email);
+                    }
+                    setLoginMethod('PASSWORD');
+                  }}
                   className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     loginMethod === 'PASSWORD'
                       ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs'
@@ -561,17 +586,14 @@ export const AuthPage: React.FC = () => {
                       <input
                         type="email"
                         required
-                        value={email || identifier}
-                        onChange={e => {
-                          setEmail(e.target.value);
-                          setIdentifier(e.target.value);
-                        }}
+                        value={email}
+                        onChange={e => setEmail(e.target.value)}
                         className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-medium placeholder-slate-400 dark:placeholder-slate-600"
                         placeholder="divyaam2008@gmail.com"
                       />
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
-                      A 6-digit real-time verification code will be dispatched to your email for instant sign-in.
+                      A 6-digit verification code will be generated immediately for sign-in.
                     </p>
                   </div>
 
